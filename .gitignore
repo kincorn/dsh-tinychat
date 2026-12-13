@@ -1,0 +1,44 @@
+# ============================================================
+# dsh-tinychat — .gitignore
+# ============================================================
+
+# 依赖目录（由 pnpm install 安装，不上传）
+node_modules/
+
+# 系统生成文件
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# 编辑器 / IDE 临时与配置文件
+.idea/
+.vscode/
+*.swp
+*.swo
+*.tmp
+*~
+
+# 日志与调试文件
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# 环境变量 / 密钥文件（含本机路径、token，绝不能上传）
+.env
+.env.*
+*.env
+
+# 测试与构建产物（测试脚本把截图等写到系统临时目录，
+# 这里兜底忽略仓库内可能出现的产物）
+test-results/
+playwright-report/
+blob-report/
+coverage/
+dist/
+build/
+out/
+
+# 本地 DSH profile / 安装目录链接（若曾在本仓库做符号链接测试）
+.dsh/
+profile/
+profiles/

@@ -1,0 +1,107 @@
+# Tinychat bundle patch.
+#
+# `tinychat` (Host row) owns the per-session switch state, the HTTP routes the
+# browser half uses, and every per-agent scoped registration (persona, tool
+# whitelist, environment and workspace context). It applies to sessions whose
+# committed preset is `tinychat` only.
+#
+# `preset-tinychat` declares the preset itself. It mounts the tool providers and
+# the native AGENTS.md plugin, and nothing that would inject prompt text or
+# runtime context on its own:
+#
+#   * the persona row carries an empty complete prefix; the Host replaces it per
+#     agent with the selected persona text;
+#   * `dsh-time-context` is deliberately NOT mounted — the environment switch owns
+#     timestamps, and a per-step injected message would break the zero-extra-token
+#     first turn and would keep firing while the switch is off.
+#
+# `agent-instructions` is enabled here explicitly: the Web bundle disables the
+# base row, so without this line "AGENTS.md follows the native mechanism" would
+# mean "there is no AGENTS.md".
+
+- insert:
+    - id: tinychat
+      name: '@local/dsh-tinychat'
+      config:
+        defaults:
+          web: false
+          files: false
+          bash: false
+          env: false
+          persona: assistant
+        fileOptions:
+          readImage: false
+          list: false
+          write: false
+          edit: false
+        envOptions:
+          date: true
+          weekday: false
+          location: false
+          device: false
+        customPersonas: []
+        personaOverrides: {}
+
+    - id: preset-tinychat
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: tinychat
+        name: 微聊模式
+        description: >-
+          极低开销的 chatbox 替代：灵活装配系统提示词、按需组合工具，是从贵模型中汲取方案的最佳伴侣。
+        order: 10
+        plugins:
+          # Empty complete persona. The Host registers a scoped
+          # `deployment:persona-prefix` section that shadows this one with the
+          # selected persona text, so the preset itself contributes no prompt.
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: ''
+              complete: true
+              includeRuntimeContext: true
+
+          # Native AGENTS.md handling: the user-global file plus the project chain
+          # from the project root down to the session working directory, appended
+          # as a durable user-role message by the plugin itself. Tinychat neither
+          # reimplements this nor offers a switch for it.
+          - id: agent-instructions
+            name: '@deepseek-ai/dsh-agent-instructions'
+            config:
+              maxBytes: 65536
+
+          # Tool providers. Every one of them is hidden until the Host's
+          # allow-list admits it, so mounting them costs no schema tokens while
+          # the corresponding switch is off.
+          - id: tool-web
+            name: '@deepseek-ai/dsh-tool-web'
+            config:
+              fetch: true
+              searchTimeoutMs: 60000
+
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+            config:
+              # All four are registered here and masked by the Host until the
+              # files switch and its sub-options admit them.
+              read: true
+              readImage: true
+              write: true
+              edit: true
+              applyPatch: false
+
+          # `glob`, which the files switch's directory-listing sub-option exposes.
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
+
+          # The shell. Only the platform's own row is enabled; the Host's
+          # allow-list admits it as `bash` / `pwsh` with the same key.
+          - id: tool-bash
+            name: '@deepseek-ai/dsh-tool-bash'
+            disabled: !!js process.platform === 'win32'
+
+          - id: tool-pwsh
+            name: '@deepseek-ai/dsh-tool-pwsh'
+            disabled: !!js process.platform !== 'win32'

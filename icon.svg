@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="Tinychat preset">
+  <rect x="3" y="7" width="42" height="27" rx="8" fill="#2563eb"/>
+  <path d="M13 18h22M13 24h13" stroke="#ffffff" stroke-width="3" stroke-linecap="round"/>
+  <circle cx="35.5" cy="27" r="2.6" fill="#93c5fd"/>
+  <path d="M12 34l-3 7 9-4.2" fill="#2563eb"/>
+</svg>
