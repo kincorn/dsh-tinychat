@@ -82,7 +82,7 @@ try {
 
   // 1. Version display.
   checkTrue(`settings shows 插件版本：微聊模式 v${PKG_VERSION}`, (await page.locator('body').innerText()).includes(`插件版本：微聊模式 v${PKG_VERSION}`))
-  check('package version is 1.0.5', PKG_VERSION, '1.0.5')
+  check('package version is 1.0.6', PKG_VERSION, '1.0.6')
 
   // 2. Built-in personas each have an 编辑 button. Scope to the management
   // section so the <option> elements in the selects are not matched.

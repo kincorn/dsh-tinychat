@@ -6,8 +6,7 @@
 # committed preset is `tinychat` only.
 #
 # `preset-tinychat` declares the preset itself. It mounts the tool providers and
-# the native AGENTS.md plugin, and nothing that would inject prompt text or
-# runtime context on its own:
+# nothing that would inject prompt text or runtime context on its own:
 #
 #   * the persona row carries an empty complete prefix; the Host replaces it per
 #     agent with the selected persona text;
@@ -15,9 +14,13 @@
 #     timestamps, and a per-step injected message would break the zero-extra-token
 #     first turn and would keep firing while the switch is off.
 #
-# `agent-instructions` is enabled here explicitly: the Web bundle disables the
-# base row, so without this line "AGENTS.md follows the native mechanism" would
-# mean "there is no AGENTS.md".
+# `agent-instructions` is NOT declared here (v1.0.6). The row would load
+# `$DSH_HOME/AGENTS.md` and the project chain for every session of this preset,
+# with no way to close either chain: the plugin's own config cannot exclude its
+# user-global roots. AGENTS.md loading is therefore mounted by the `tinychat` Host
+# row, per Agent, only while that session's 用户级 / 项目级 switches are on — and
+# it mounts this very package, so discovery, byte budget, rendering and the
+# durable user message are all still the native ones.
 
 - insert:
     - id: tinychat
@@ -29,6 +32,9 @@
           bash: false
           env: false
           persona: assistant
+        agents:
+          userGlobal: false
+          project: false
         fileOptions:
           readImage: false
           list: false
@@ -41,6 +47,7 @@
           device: false
         customPersonas: []
         personaOverrides: {}
+        deletedPersonas: []
 
     - id: preset-tinychat
       name: '@deepseek-ai/dsh-agent-preset'
@@ -61,14 +68,9 @@
               complete: true
               includeRuntimeContext: true
 
-          # Native AGENTS.md handling: the user-global file plus the project chain
-          # from the project root down to the session working directory, appended
-          # as a durable user-role message by the plugin itself. Tinychat neither
-          # reimplements this nor offers a switch for it.
-          - id: agent-instructions
-            name: '@deepseek-ai/dsh-agent-instructions'
-            config:
-              maxBytes: 65536
+          # AGENTS.md is deliberately absent from this list. See the header: the
+          # `tinychat` Host row mounts `@deepseek-ai/dsh-agent-instructions` per
+          # Agent, gated by the two AGENTS.md switches (both closed by default).
 
           # Tool providers. Every one of them is hidden until the Host's
           # allow-list admits it, so mounting them costs no schema tokens while

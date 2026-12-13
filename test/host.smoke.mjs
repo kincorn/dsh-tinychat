@@ -758,6 +758,107 @@ async function main() {
     check('new persona is not built-in', after.personas.find(p => p.id === added.id).builtin, false)
   }
 
+  console.log('\n[24] a built-in persona can be deleted and restored')
+  {
+    const shipped = JSON.parse(readFileSync(join(import.meta.dirname, '..', 'presets', 'personas.json'), 'utf8'))
+    const server = webServer()
+    const initial = {
+      defaults: { persona: 'architect' },
+      customPersonas: [],
+      personaOverrides: {},
+      deletedPersonas: [],
+    }
+    const editor = configEditor(initial)
+    const { root, agent } = await boot({ config: initial, editor })
+    root.emit('agent/created', { agent })
+    root.provide('webServer', server)
+    await settle()
+    const route = server.route('/api/tinychat/config')
+    const readConfig = async () => (await callRoute(route, { method: 'GET' })).json
+
+    let seen = await readConfig()
+    check('the roster starts with every built-in',
+      seen.personas.filter(persona => persona.builtin).map(persona => persona.id),
+      ['none', 'assistant', 'architect', 'programmer'])
+    check('none is not offered for deletion', seen.deletablePersonaIds.includes('none'), false)
+    check('the other built-ins are', seen.deletablePersonaIds, ['assistant', 'architect', 'programmer'])
+    check('the default persona resolves to its shipped prompt', (await view(root, agent)).prompt.includes(shipped.architect), true)
+
+    // Delete the persona the session is using: it must disappear from the roster
+    // and the session must stop paying for it (falling back to '').
+    check('delete write accepted', (await callRoute(route, {
+      method: 'POST', body: { deletedPersonas: ['architect'] },
+    })).status, 200)
+    seen = await readConfig()
+    check('the deleted built-in leaves the roster', seen.personas.some(persona => persona.id === 'architect'), false)
+    check('the deletion is reported', seen.deletedPersonas, ['architect'])
+    check('the session using it falls back to no prompt', (await view(root, agent)).prompt, '')
+    check('the shipped roster is still reported for a restore action',
+      seen.builtinPersonas.map(persona => persona.id), ['none', 'assistant', 'architect', 'programmer'])
+    check('the deletion is persisted in the profile row', editor.entry.options.config.deletedPersonas, ['architect'])
+
+    // An override written before the deletion must survive it: deletion hides the
+    // persona, it does not destroy the user's edited prompt.
+    await callRoute(route, { method: 'POST', body: { personaOverrides: { programmer: '自定义程序员' } } })
+    await callRoute(route, { method: 'POST', body: { deletedPersonas: ['architect', 'programmer'] } })
+    seen = await readConfig()
+    check('both deleted', seen.deletedPersonas, ['architect', 'programmer'])
+    check('the pre-deletion override is retained', seen.personaOverrides.programmer, '自定义程序员')
+
+    // Restoring brings the edited prompt back rather than the shipped one.
+    await callRoute(route, { method: 'POST', body: { deletedPersonas: ['architect'] } })
+    await callRoute(route, { method: 'POST', body: { defaults: { persona: 'programmer' } } })
+    seen = await readConfig()
+    check('restore brings the persona back', seen.personas.some(persona => persona.id === 'programmer'), true)
+    check('and the edited prompt still drives the model', (await view(root, agent)).prompt, '自定义程序员')
+
+    // `none` is the zero-cost floor and cannot be removed.
+    check('deleting none is ignored', (await callRoute(route, {
+      method: 'POST', body: { deletedPersonas: ['none'] },
+    })).status, 200)
+    seen = await readConfig()
+    check('none stays in the roster', seen.personas.some(persona => persona.id === 'none'), true)
+    check('and none survives the rejected deletion', seen.deletedPersonas.includes('none'), false)
+
+    // Unknown ids are inert rather than persisted.
+    await callRoute(route, { method: 'POST', body: { deletedPersonas: ['nope', 'architect'] } })
+    check('unknown persona ids are dropped', (await readConfig()).deletedPersonas, ['architect'])
+  }
+
+  console.log('\n[25] the AGENTS.md switches are per-session state with profile defaults')
+  {
+    const server = webServer()
+    const initial = {
+      defaults: { persona: 'none' },
+      agents: { userGlobal: false, project: true },
+      customPersonas: [],
+    }
+    const editor = configEditor(initial)
+    const { root, agent } = await boot({ config: initial, editor })
+    root.emit('agent/created', { agent })
+    root.provide('webServer', server)
+    await settle()
+    const configRoute = server.route('/api/tinychat/config')
+    const stateRoute = server.route('/api/tinychat/state')
+
+    const config = await callRoute(configRoute, { method: 'GET' })
+    check('the profile defaults are exposed to the settings page', config.json.agents, { userGlobal: false, project: true })
+    check('a new session inherits them', (await callRoute(stateRoute, { method: 'GET', sessionId: 'session-test' })).json?.state?.agentsProject, true)
+    check('and the closed one stays closed', (await callRoute(stateRoute, { method: 'GET', sessionId: 'session-test' })).json?.state?.agentsUserGlobal, false)
+
+    await callRoute(stateRoute, { method: 'POST', sessionId: 'session-test', body: { agentsUserGlobal: true } })
+    check('a session can open one without touching the profile default',
+      (await callRoute(stateRoute, { method: 'GET', sessionId: 'session-test' })).json?.state?.agentsUserGlobal, true)
+    check('the profile default is unchanged', (await callRoute(configRoute, { method: 'GET' })).json.agents.userGlobal, false)
+
+    check('the settings page can change the default', (await callRoute(configRoute, {
+      method: 'POST', body: { agents: { userGlobal: true } },
+    })).status, 200)
+    check('the new default is reported', (await callRoute(configRoute, { method: 'GET' })).json.agents, { userGlobal: true, project: true })
+    check('the existing session keeps its own recorded pair',
+      (await callRoute(stateRoute, { method: 'GET', sessionId: 'session-test' })).json?.state?.agentsProject, true)
+  }
+
   console.log(`\n${failures === 0 ? 'PASS' : `FAIL (${failures} failing checks)`}\n`)
   process.exit(failures === 0 ? 0 : 1)
 }

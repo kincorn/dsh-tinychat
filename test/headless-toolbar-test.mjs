@@ -9,13 +9,13 @@
  * playwright-core, or can be set explicitly via DSH_CHROMIUM.
  *
  * Assertions (mirrors doc/v1.0.3 工具栏图标化设计.md §6.1):
- *   1. four role=switch buttons;
+ *   1. six role=switch buttons (four tool switches + two AGENTS.md switches);
  *   2. each has empty visible text and exactly one inline SVG;
- *   3. aria-label order 联网 / 文件 / Bash / 环境;
+ *   3. aria-label order 联网 / 文件 / Bash / 环境 / 用户级 AGENTS.md / 项目级 AGENTS.md;
  *   4. each title carries its label plus an explanatory fragment;
  *   5. clicking the first switch flips aria-checked and the Host state, then
  *      restores the original value (no lasting session change);
- *   6. toolbar width < 250px, single switch <= 28px, and no wrap at 560px;
+ *   6. toolbar width < 320px, single switch <= 28px, and no wrap at 560px;
  *   7. no `slot entry crashed in 'conversation.input.left'` in the console;
  *   8. light/dark screenshots written to a temp dir (never the repository).
  *
@@ -101,15 +101,15 @@ try {
   })
 
   let switches = page.getByRole('switch')
-  check('toolbar renders four switches', await switches.count(), 4)
-  if (await switches.count() !== 4) {
+  check('toolbar renders six switches (four tools + two AGENTS.md)', await switches.count(), 6)
+  if (await switches.count() !== 6) {
     console.log('body tail:', (await page.locator('body').innerText()).slice(-800))
     throw new Error('toolbar did not render; cannot continue assertions')
   }
 
-  const labels = ['联网', '文件', 'Bash', '环境']
-  const fragments = ['web_search', 'read 固定可用', 'pwsh', '日期']
-  for (let i = 0; i < 4; i++) {
+  const labels = ['联网', '文件', 'Bash', '环境', '用户级 AGENTS.md', '项目级 AGENTS.md']
+  const fragments = ['web_search', 'read 固定可用', 'pwsh', '日期', '$DSH_HOME/AGENTS.md', '项目根目录']
+  for (let i = 0; i < 6; i++) {
     const btn = switches.nth(i)
     check(`switch ${i} innerText empty`, (await btn.innerText()).trim(), '')
     check(`switch ${i} svg count`, await btn.locator('svg').count(), 1)
@@ -124,7 +124,9 @@ try {
   checkTrue(`single switch width <= 28 (got ${firstBox?.width})`, firstBox !== null && firstBox.width <= 28)
   const row = switches.first().locator('xpath=..')
   const rowBox = await row.boundingBox()
-  checkTrue(`toolbar row width < 250 (got ${rowBox?.width})`, rowBox !== null && rowBox.width < 250)
+  // Six 26px switches, four gaps and the persona select; 300px keeps the row on
+  // one line in a 1440px window while still catching accidental label text.
+  checkTrue(`toolbar row width < 320 (got ${rowBox?.width})`, rowBox !== null && rowBox.width < 320)
   const wideHeight = rowBox?.height ?? 0
   await page.setViewportSize({ width: 560, height: 900 })
   await page.waitForTimeout(200)

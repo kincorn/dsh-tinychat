@@ -1,6 +1,6 @@
 {
   "name": "@local/dsh-tinychat",
-  "version": "1.0.5",
+  "version": "1.0.6",
   "private": true,
   "type": "module",
   "description": "A lightweight chatbox alternative: flexible system prompts and on-demand tool sets — your companion for getting more from premium models.",

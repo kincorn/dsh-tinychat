@@ -7,19 +7,19 @@
 ## Is it for you?
 
 - **Save tokens on premium models**: tired of paying for tool schemas you never use on a simple question? Tinychat keeps them all tucked away by default.
-- **Control what the model sees**: web search, file access, Bash, and date/environment info each have their own switch, ready whenever you are.
-- **Change the tone**: three built-in personas — Assistant, Architect, Programmer — plus your own custom system prompts.
-- **Start clean**: with the "None" persona and all four switches off, the model receives only your message. Zero extra overhead.
+- **Control what the model sees**: web search, file access, Bash, date/environment info, and whether `AGENTS.md` is read at all — each with its own switch.
+- **Change the tone**: three built-in personas — Assistant, Architect, Programmer — plus your own custom system prompts. Delete the ones you never use.
+- **Start clean**: with the "None" persona and every switch off, the model receives only your message. Zero extra overhead.
 
 ## Get started in three steps
 
 1. **Pick the mode**: choose "Tinychat" when creating a session (or set it as default under Settings → Agent presets).
-2. **Switch on what you need**: four icons sit to the left of the composer — 🌐 Web, 📁 Files, `>_` Bash, 🕐 Environment. Hover for a description, click to toggle. The persona dropdown next to them changes roles on the fly.
-3. **Set the defaults**: under Settings → Tinychat, configure the initial switches, tool granularity, persona text, and environment options for new sessions. The plugin version appears at the bottom of the page.
+2. **Switch on what you need**: six icons sit to the left of the composer — 🌐 Web, 📁 Files, `>_` Bash, 🕐 Environment, then 📄+person for user-level `AGENTS.md` and 📄 for project-level `AGENTS.md`. Hover for a description, click to toggle. The persona dropdown next to them changes roles on the fly.
+3. **Set the defaults**: under Settings → Tinychat, configure the initial switches, tool granularity, persona text, `AGENTS.md` defaults, and environment options for new sessions. The plugin version appears at the bottom of the page.
 
 Switch changes take effect on the **next request** and never rewrite earlier turns.
 
-## What the four switches do
+## What the four tool switches do
 
 | Switch | What the model gains when on |
 |---|---|
@@ -43,13 +43,28 @@ A persona is the system prompt the model receives before every turn. Tinychat sh
 
 Built-in prompts are **editable** (with a "Restore default" to undo), and you can add your own custom personas. Everything happens inline in Settings — no browser dialogs.
 
+Don't need a built-in persona? Click **Delete** next to it: it leaves the dropdown, moves to the "Deleted" section in Settings, and can be restored at any time. **Deleting never discards a prompt you edited**, so restoring brings your text back. Only "None" cannot be deleted — it is the one zero-prompt option. Sessions that were using a deleted persona fall back to "None" instead of paying for a prompt you removed.
+
 ## About AGENTS.md
 
-If you keep an `AGENTS.md` in your project, Tinychat follows DSH's native mechanism and reads it automatically — both your user-level file and the project chain. **No setup needed, no switch to flip.**
+`AGENTS.md` is the long-form note you leave for the agent (project conventions, code style, and so on). Tinychat splits it into **two switches, both off by default**:
+
+| Switch | What is read once it is on |
+|---|---|
+| User-level AGENTS.md | `$DSH_HOME/AGENTS.md` and `$DSH_AGENTS_HOME/AGENTS.md` |
+| Project-level AGENTS.md | Every `AGENTS.md` from the project root down to the directory you opened |
+
+While a switch is off the file is neither read nor injected, so the model never sees it. Once on, DSH's native mechanism still does the reading and injecting, exactly as it does for any other session.
+
+The reason for this default: a user-level `AGENTS.md` applies to every project, so it is easy to have it slip into a conversation without noticing. Off by default means only what you hand over is carried.
+
+The switches are **per session**, flipped from the last two toolbar icons (📄+person is user-level, 📄 is project-level); the same pair in Settings only sets the default for **new** sessions.
+
+Content already committed to a session's history is not removed by closing a switch — history is never rewritten, which matches how DSH itself behaves.
 
 ## Good to know
 
-- **The key to saving tokens**: leave a switch off unless you actually need it — keep 🌐 off when you're not searching.
+- **The key to saving tokens**: leave a switch off unless you actually need it — keep 🌐 off when you're not searching, and both `AGENTS.md` switches off when your project has no conventions to share.
 - **Images**: `read_image` is a Files sub-option; whether the model can understand an image also depends on whether your profile has a vision bridge plugin installed.
 - **Directory listing**: DSH has no native `list` tool, so the Files sub-option uses `glob`.
-- **Per-session memory**: the four switches and the persona are remembered per session and survive a DSH restart; Settings only affects **new** sessions.
+- **Per-session memory**: the four tool switches, the two `AGENTS.md` switches, and the persona are remembered per session and survive a DSH restart; Settings only affects **new** sessions.
