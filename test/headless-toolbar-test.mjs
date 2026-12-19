@@ -101,15 +101,15 @@ try {
   })
 
   let switches = page.getByRole('switch')
-  check('toolbar renders six switches (four tools + two AGENTS.md)', await switches.count(), 6)
-  if (await switches.count() !== 6) {
+  check('toolbar renders four tool switches', await switches.count(), 4)
+  if (await switches.count() !== 4) {
     console.log('body tail:', (await page.locator('body').innerText()).slice(-800))
     throw new Error('toolbar did not render; cannot continue assertions')
   }
 
-  const labels = ['联网', '文件', 'Bash', '环境', '用户级 AGENTS.md', '项目级 AGENTS.md']
-  const fragments = ['web_search', 'read 固定可用', 'pwsh', '日期', '$DSH_HOME/AGENTS.md', '项目根目录']
-  for (let i = 0; i < 6; i++) {
+  const labels = ['联网', '文件', 'Bash', '环境']
+  const fragments = ['web_search', 'read 固定可用', 'pwsh', '日期']
+  for (let i = 0; i < labels.length; i++) {
     const btn = switches.nth(i)
     check(`switch ${i} innerText empty`, (await btn.innerText()).trim(), '')
     check(`switch ${i} svg count`, await btn.locator('svg').count(), 1)

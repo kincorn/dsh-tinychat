@@ -1,26 +1,5 @@
-# Tinychat bundle patch.
-#
-# `tinychat` (Host row) owns the per-session switch state, the HTTP routes the
-# browser half uses, and every per-agent scoped registration (persona, tool
-# whitelist, environment and workspace context). It applies to sessions whose
-# committed preset is `tinychat` only.
-#
-# `preset-tinychat` declares the preset itself. It mounts the tool providers and
-# nothing that would inject prompt text or runtime context on its own:
-#
-#   * the persona row carries an empty complete prefix; the Host replaces it per
-#     agent with the selected persona text;
-#   * `dsh-time-context` is deliberately NOT mounted — the environment switch owns
-#     timestamps, and a per-step injected message would break the zero-extra-token
-#     first turn and would keep firing while the switch is off.
-#
-# `agent-instructions` is NOT declared here (v1.0.6). The row would load
-# `$DSH_HOME/AGENTS.md` and the project chain for every session of this preset,
-# with no way to close either chain: the plugin's own config cannot exclude its
-# user-global roots. AGENTS.md loading is therefore mounted by the `tinychat` Host
-# row, per Agent, only while that session's 用户级 / 项目级 switches are on — and
-# it mounts this very package, so discovery, byte budget, rendering and the
-# durable user message are all still the native ones.
+# Tinychat bundle patch. The Host row owns session state, settings, and
+# per-session prompt/tool policy; the preset row contributes tools only.
 
 - insert:
     - id: tinychat
@@ -55,12 +34,10 @@
         id: tinychat
         name: 微聊模式
         description: >-
-          极低开销的 chatbox 替代：灵活装配系统提示词、按需组合工具，是从贵模型中汲取方案的最佳伴侣。
+          模式说明：低开销的聊天预设，默认只发送所选人设，不加载工具 Schema 或环境信息。如何使用：新建会话选择「微聊模式」，在输入框工具行按需打开联网、文件、Bash、环境；在「设置 → 微聊模式」配置默认开关、工具子项、人设与 AGENTS.md。全部关闭时首轮只包含你的消息。
         order: 10
         plugins:
-          # Empty complete persona. The Host registers a scoped
-          # `deployment:persona-prefix` section that shadows this one with the
-          # selected persona text, so the preset itself contributes no prompt.
+          # Shadowed per Agent with the selected persona.
           - id: persona
             name: '@deepseek-ai/dsh-persona'
             config:
@@ -68,13 +45,12 @@
               complete: true
               includeRuntimeContext: true
 
-          # AGENTS.md is deliberately absent from this list. See the header: the
-          # `tinychat` Host row mounts `@deepseek-ai/dsh-agent-instructions` per
-          # Agent, gated by the two AGENTS.md switches (both closed by default).
+          # The preset-owned root filters declarations and calls, including
+          # Agent-scoped tools such as cua_run_code. AGENTS.md loading is
+          # mounted by the Host row from the profile-level settings.
+          - id: tinychat-tool-registry
+            name: '@local/dsh-tinychat/tool-registry'
 
-          # Tool providers. Every one of them is hidden until the Host's
-          # allow-list admits it, so mounting them costs no schema tokens while
-          # the corresponding switch is off.
           - id: tool-web
             name: '@deepseek-ai/dsh-tool-web'
             config:
@@ -84,22 +60,17 @@
           - id: tool-fs
             name: '@deepseek-ai/dsh-tool-fs'
             config:
-              # All four are registered here and masked by the Host until the
-              # files switch and its sub-options admit them.
               read: true
               readImage: true
               write: true
               edit: true
               applyPatch: false
 
-          # `glob`, which the files switch's directory-listing sub-option exposes.
           - id: tool-fs-search
             name: '@deepseek-ai/dsh-tool-fs-search'
             config:
               sampleOverCapGlobResults: false
 
-          # The shell. Only the platform's own row is enabled; the Host's
-          # allow-list admits it as `bash` / `pwsh` with the same key.
           - id: tool-bash
             name: '@deepseek-ai/dsh-tool-bash'
             disabled: !!js process.platform === 'win32'

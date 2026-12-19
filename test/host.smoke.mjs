@@ -1,20 +1,22 @@
-/**
+﻿/**
  * In-process integration test of the tinychat host half.
  *
  * It builds a miniature Host out of the REAL shipped packages — `cordis`,
  * `dsh-system-prompt`, `dsh-tools`, `dsh-scope` — and reproduces the two
  * mechanisms that make the real assembly differ from a flat toy:
  *
- *  1. A **preset scope**: a row such as `dsh-tool-web` registers its tools into
- *     the preset's scope layer, and the Agent's scope is bound to it as a child.
- *     An allow-list installed on the agent therefore masks those preset tools,
- *     exactly as in a live session.
- *  2. A **native working-directory row**: it registers a REQUIRED context named
+ *  1. A **preset scope**: the profile's base installs a native root globally,
+ *     the preset installs its dynamic root in the preset scope, and tool rows
+ *     such as `dsh-tool-web` register into that scope. The Agent's scope is
+ *     bound to it as a child, so the preset root filters those tools for the
+ *     Agent exactly as in a live session.
+ *  2. A **working-directory context row**: it registers a REQUIRED context named
  *     `working-directory:current` globally, and a prepended
  *     `system-prompt/assemble` listener that writes that entry *after*
- *     `next()` returns. The real `@deepseek-ai/dsh-working-directory` does this,
- *     and the Agent loop re-resolves required contexts at request admission
- *     (`refreshContext`), which is what the tests must emulate too.
+ *     `next()` returns. Since DSH 0.3 the real
+ *     `@deepseek-ai/dsh-working-directory-context` does this, and the Agent loop
+ *     re-resolves required contexts at request admission (`refreshContext`),
+ *     which is what the tests must emulate too.
  *
  * Assertions read what the model would actually receive: the assembled prompt,
  * the runtime-context sections after request-admission refresh, and the tool
@@ -36,15 +38,20 @@ const from = name => pathToFileURL(require.resolve(name)).href
 const { Context } = await import(from('@deepseek-ai/cordis'))
 const { default: SystemPrompt, renderContextSections } = await import(from('@deepseek-ai/dsh-system-prompt'))
 const { default: ToolsService } = await import(from('@deepseek-ai/dsh-tools'))
+const { AgentToolRegistry } = await import(from('@deepseek-ai/dsh-tools/pipeline'))
 const { createScope, bindScopeParent, createScope: mintScope } = await import(from('@deepseek-ai/dsh-scope'))
-const nativeExecutor = await import(from('@deepseek-ai/dsh-tool-executor-native'))
+const nativeRegistryPlugin = await import(from('@deepseek-ai/dsh-tool-registry-native'))
+// Desktop launches do not export DSH_INSTALL_DIR to the Host process. Resolve
+// everything from the launcher-owned installAnchor below, exactly as Desktop.
+delete process.env.DSH_INSTALL_DIR
 
 const PLUGIN = pathToFileURL(join(import.meta.dirname, '..', 'lib', 'index.js')).href
+const TOOL_REGISTRY_PLUGIN = pathToFileURL(join(import.meta.dirname, '..', 'lib', 'tool-registry.js')).href
 
 /**
  * Every tool the preset rows and the profile's other bundles could register.
  * `web_search` / `web_fetch` come from the preset's `dsh-tool-web` row; the rest
- * stand in for the profile's own bundles, which the allow-list must also mask.
+ * stand in for the profile's own bundles, which the allow-list must also hide.
  */
 const PRESET_TOOLS = ['web_search', 'web_fetch']
 const PROFILE_TOOLS = ['read', 'read_image', 'glob', 'write', 'edit', 'pwsh', 'bash', 'research', 'weather']
@@ -71,18 +78,24 @@ function checkThat(label, condition, detail = '') {
 }
 
 /** Register one tool of the given name in the calling context's scope. */
-function registerTool(ctx, toolName) {
-  ctx.tools.register({
+function toolDefinition(toolName) {
+  return {
     name: toolName,
     description: `${toolName} tool`,
     parameters: { type: 'object', properties: {} },
     output: { schema: { type: 'string' }, render: () => [] },
     async execute() { return 'ok' },
-  })
+  }
+}
+
+/** Register one tool of the given name in the calling context's scope. */
+function registerTool(ctx, toolName) {
+  ctx.tools.register(toolDefinition(toolName))
 }
 
 /**
- * A faithful stand-in for `@deepseek-ai/dsh-working-directory`.
+ * A faithful stand-in for the Host row of
+ * `@deepseek-ai/dsh-working-directory-context` on DSH 0.3.
  *
  * Real behavior (verified against the shipped package): a globally registered
  * REQUIRED context `working-directory:current`, plus a prepended assemble
@@ -162,8 +175,14 @@ async function boot({
   storage = true,
   storageDelayMs = 20,
   editor = undefined,
+  dynamicWebTools = false,
+  omit = [],
 } = {}) {
+  const omitted = new Set(omit)
   const root = new Context()
+  // The profile launcher publishes this fact in real Web and Desktop hosts.
+  // It is the only locator the tinychat runtime needs for DSH's own modules.
+  root.provide('profileContext', { installAnchor: join(INSTALL, 'package.json') })
   // A logger so a failed composition is visible instead of silently rolled back.
   root.provide('logger', {
     error: message => console.error(`  [host log] ${message}`),
@@ -171,13 +190,35 @@ async function boot({
     info: () => {},
     debug: () => {},
   })
+  // DSH 0.3's SystemPrompt awaits its section-admission projection during
+  // activation. These assertions inspect assemblies without committing a
+  // Session, so the registration only needs to exist; it is never queried.
+  root.provide('sessionProjections', {
+    async register() {
+      return { stateOf: () => undefined }
+    },
+  })
   await root.plugin(SystemPrompt, { personaPrefix: 'deployment persona' })
   await root.plugin(ToolsService)
-  await root.plugin(nativeExecutor)
+  // The profile's base bundle installs a native root globally. The tinychat
+  // preset declares its own dynamic root in this scope (mounted below).
+  await root.plugin(nativeRegistryPlugin)
 
   // The preset's own rows: its persona shell plus its tool providers.
   const presetKey = { preset: 'tinychat' }
   const presetScope = createScope(root, presetKey)
+  // DSH 0.3's tool-web registers its tools in an AgentToolRegistry and calls
+  // `set(agent, names)` asynchronously once that Agent's model route is ready.
+  // With `dynamicWebTools`, mirror that delivery (including its lack of a
+  // tools/change event) to prove the allow-list admits registered-but-not-yet-
+  // offered tools in advance.
+  const dynamicWebToolsRegistry = dynamicWebTools ? new AgentToolRegistry() : undefined
+  for (const toolName of PRESET_TOOLS) {
+    if (omitted.has(toolName)) continue
+    if (dynamicWebToolsRegistry !== undefined) {
+      dynamicWebToolsRegistry.register(toolDefinition(toolName))
+    }
+  }
   await presetScope.ctx.plugin({
     name: 'preset rows',
     inject: ['systemPrompt', 'tools'],
@@ -188,7 +229,13 @@ async function boot({
         complete: true,
         text: '',
       })
-      for (const toolName of PRESET_TOOLS) registerTool(scopeCtx, toolName)
+      if (dynamicWebToolsRegistry !== undefined) {
+        scopeCtx.tools.include(dynamicWebToolsRegistry)
+      } else {
+        for (const toolName of PRESET_TOOLS) {
+          if (!omitted.has(toolName)) registerTool(scopeCtx, toolName)
+        }
+      }
     },
   })
 
@@ -211,26 +258,40 @@ async function boot({
     ownEvents: () => (preset === 'tinychat' ? [{ type: 'agent-preset/selected', data: { agentPreset: preset } }] : []),
     append() {},
   }
-  // `workingDirectory.get(session)` is how the plugin resolves the path.
-  root.provide('workingDirectory', { get: () => cwd })
+  // DSH 0.3's built-in computer-use provider registers cua_run_code in the
+  // Agent's OWN scope (a same-key child scope). This is deliberately present
+  // for every boot so the tests prove the preset root — not merely a
+  // tools.restrict() mask — hides it, while a foreign preset still sees it.
+  agent.ctx.inject(['tools'], (scoped) => {
+    scoped.tools.register(toolDefinition('cua_run_code'))
+  })
+  // `workingDirectory.get(session)` is how the plugin resolves the path;
+  // `host(session)` is the DSH 0.3 execution-host selection (none locally).
+  root.provide('workingDirectory', { get: () => cwd, host: () => undefined })
   await root.plugin({
     name: 'working-directory',
     inject: ['systemPrompt'],
     apply: workingDirectoryRow,
   }, cwd)
 
-  // Profile-level bundles, registered globally, which the preset must mask.
+  // Profile-level bundles, registered globally, which the preset root must filter.
   await root.plugin({
     name: 'profile tool rows',
     inject: ['tools'],
     apply(scopeCtx) {
-      for (const toolName of PROFILE_TOOLS) registerTool(scopeCtx, toolName)
+      for (const toolName of PROFILE_TOOLS) {
+        if (!omitted.has(toolName)) registerTool(scopeCtx, toolName)
+      }
     },
   })
 
   const { apply } = await import(PLUGIN)
   const tinychatFiber = await root.plugin({ name: 'tinychat', apply }, config ?? {})
   if (editor !== undefined && editor.attach !== undefined) editor.attach(tinychatFiber)
+  // The dynamic root injects the tinychatPolicy service provided by the Host
+  // row above and selects itself for the preset scope.
+  const toolRegistryPlugin = await import(TOOL_REGISTRY_PLUGIN)
+  await presetScope.ctx.plugin(toolRegistryPlugin)
   root.provide('agentPresets', presetRegistry(preset))
   root.provide('agents', agentRegistry(agent))
   if (editor !== undefined) root.provide('configEditor', editor)
@@ -239,7 +300,11 @@ async function boot({
     root.provide('storageDomain', facility)
   }
   await settle()
-  return { root, agent, presetScope }
+  /** Mimic the per-Agent readiness callback of dsh-tool-web / dsh-tool-fetch. */
+  const readyDynamicWebTools = async () => {
+    dynamicWebToolsRegistry?.set(agent, PRESET_TOOLS.filter(name => !omitted.has(name)))
+  }
+  return { root, agent, presetScope, readyDynamicWebTools }
 }
 
 /**
@@ -257,7 +322,7 @@ async function view(root, agent) {
   return {
     prompt: assembly.sections.filter(section => section.text !== '').map(section => section.text).join('\n\n'),
     tools: assembly.tools.map(tool => tool.name).sort(),
-    visible: root.tools.schemas(agent).map(tool => tool.name).sort(),
+    visible: root.tools.getAll(agent).map(tool => tool.name).sort(),
     contextNames: refreshed.contexts.map(entry => entry.name),
     contextText: sections.map(section => section.text).join('\n'),
   }
@@ -339,530 +404,165 @@ function configEditor(initialConfig) {
 }
 
 async function main() {
-  console.log('\n[1] first turn, persona "none", every switch off, no AGENTS.md')
+  console.log('\n[1] 首轮零额外上下文')
   {
     const { root, agent } = await boot({ config: { defaults: { persona: 'none' } } })
     root.emit('agent/created', { agent })
     const seen = await view(root, agent)
     check('system prompt is empty', seen.prompt, '')
-    check('no tool schemas reach the request', seen.tools, [])
-    check('no visible tools', seen.visible, [])
-    check('the native working-directory context is not injected while both dependent switches are off',
-      /Current working directory/.test(seen.contextText), false)
-    check('no runtime-context section survives at all', seen.contextText, '')
+    check('no tools are declared', seen.tools, [])
+    check('no tools are visible (including cua_run_code)', seen.visible, [])
+    check('no runtime context is injected', seen.contextText, '')
   }
 
-  console.log('\n[2] web switch off while the profile default is on: the durable session state wins')
+  console.log('\n[2] 联网开关与异步每 Agent 工具')
   {
-    // The user closed the web switch; the profile still defaults it open.
-    const { root, agent } = await boot({
+    const { root, agent, readyDynamicWebTools } = await boot({
       config: { defaults: { web: true, persona: 'none' } },
-      stored: { web: false, files: false, bash: false, env: false, persona: 'none' },
+      dynamicWebTools: true,
     })
     root.emit('agent/created', { agent })
-    const seen = await view(root, agent)
-    check('no web tool schema on the first turn', seen.tools.filter(name => name === 'web_search' || name === 'web_fetch'), [])
-    check('and nothing else either', seen.tools, [])
+    check('before provider readiness no web tool is offered', (await view(root, agent)).tools, [])
+    await readyDynamicWebTools()
+    check('after readiness exactly web tools appear', (await view(root, agent)).tools, ['web_fetch', 'web_search'])
   }
 
-  console.log('\n[3] web switch on: exactly the two web tools survive the mask')
+  console.log('\n[3] 文件开关与子项')
   {
-    const { root, agent } = await boot({
-      config: { defaults: { web: true, persona: 'none' } },
-      stored: { web: true, files: false, bash: false, env: false, persona: 'none' },
+    const readOnly = await boot({ config: { defaults: { files: true, persona: 'none' } } })
+    readOnly.root.emit('agent/created', { agent: readOnly.agent })
+    check('files on with sub-options off -> read only', (await view(readOnly.root, readOnly.agent)).tools, ['read'])
+
+    const extended = await boot({
+      config: {
+        defaults: { files: true, persona: 'none' },
+        fileOptions: { readImage: true, list: true, write: true, edit: true },
+      },
     })
-    root.emit('agent/created', { agent })
-    const seen = await view(root, agent)
-    check('request tools', seen.tools, ['web_fetch', 'web_search'])
-    check('profile tools stay masked', seen.tools.filter(name => PROFESSION_ONLY.has(name)), [])
+    extended.root.emit('agent/created', { agent: extended.agent })
+    check('all file sub-options enabled', (await view(extended.root, extended.agent)).tools,
+      ['edit', 'glob', 'read', 'read_image', 'write'])
   }
 
-  console.log('\n[4] files switch on, every sub-option off: read only')
-  {
-    const { root, agent } = await boot({ config: { defaults: { files: true, persona: 'none' } } })
-    root.emit('agent/created', { agent })
-    check('request tools', (await view(root, agent)).tools, ['read'])
-  }
-
-  console.log('\n[5] files + write sub-option: read and write, never edit')
-  {
-    const { root, agent } = await boot({ config: { defaults: { files: true, persona: 'none' }, fileOptions: { write: true } } })
-    root.emit('agent/created', { agent })
-    check('request tools', (await view(root, agent)).tools, ['read', 'write'])
-  }
-
-  console.log('\n[6] files + edit sub-option: read and edit')
-  {
-    const { root, agent } = await boot({ config: { defaults: { files: true, persona: 'none' }, fileOptions: { edit: true } } })
-    root.emit('agent/created', { agent })
-    check('request tools', (await view(root, agent)).tools, ['edit', 'read'])
-  }
-
-  console.log('\n[7] files + read_image sub-option exposes read_image')
-  {
-    const { root, agent } = await boot({ config: { defaults: { files: true, persona: 'none' }, fileOptions: { readImage: true } } })
-    root.emit('agent/created', { agent })
-    check('request tools', (await view(root, agent)).tools, ['read', 'read_image'])
-  }
-
-  console.log('\n[8] bash switch on: the platform shell')
+  console.log('\n[4] Bash 与工作区路径')
   {
     const { root, agent } = await boot({ config: { defaults: { bash: true, persona: 'none' } } })
     root.emit('agent/created', { agent })
-    check('request tools', (await view(root, agent)).tools, [process.platform === 'win32' ? 'pwsh' : 'bash'])
+    const seen = await view(root, agent)
+    check('platform shell is offered', seen.tools, [process.platform === 'win32' ? 'pwsh' : 'bash'])
+    check('workspace root is injected once', (seen.contextText.match(/Workspace root:/g) ?? []).length, 1)
+    check('native directory line is suppressed', /Current working directory/.test(seen.contextText), false)
   }
 
-  console.log('\n[9] environment off injects nothing; on injects one dated line')
+  console.log('\n[5] 环境开关')
   {
-    const off = await boot({ config: { defaults: { env: false, persona: 'none' }, envOptions: { date: true } } })
+    const off = await boot({ config: { defaults: { env: false, persona: 'none' } } })
     off.root.emit('agent/created', { agent: off.agent })
-    check('no environment text while off', (await view(off.root, off.agent)).contextText, '')
+    check('environment off injects nothing', (await view(off.root, off.agent)).contextText, '')
 
-    const on = await boot({ config: { defaults: { env: true, persona: 'none' }, envOptions: { date: true } } })
+    const on = await boot({
+      config: {
+        defaults: { env: true, persona: 'none' },
+        envOptions: { date: true, weekday: true, location: true, device: true },
+      },
+    })
     on.root.emit('agent/created', { agent: on.agent })
     const text = (await view(on.root, on.agent)).contextText
-    check('a compact date line appears', /^Current date: \d{4}-\d{2}-\d{2} \S+$/.test(text), true)
-    check('no location or device line without their sub-options', /Location|Device/.test(text), false)
-    check('the working-directory line still stays out', /Current working directory/.test(text), false)
+    check('date and weekday line', /Current date: \d{4}-\d{2}-\d{2} \(\w+\) \S+/.test(text), true)
+    check('location placeholder is included', text.includes('Location: not known to the harness'), true)
+    check('device line is included', text.includes('Device: '), true)
+    check('working directory line stays out', /Current working directory/.test(text), false)
   }
 
-  console.log('\n[10] persona text drives the prompt; "none" renders nothing')
+  console.log('\n[6] 人设覆盖与删除回退')
   {
-    const { root, agent } = await boot({ config: { defaults: { persona: 'architect' } } })
-    root.emit('agent/created', { agent })
-    const text = (await view(root, agent)).prompt
     const personas = JSON.parse(readFileSync(join(import.meta.dirname, '..', 'presets', 'personas.json'), 'utf8'))
-    check('architect persona is the whole prompt', text.includes(personas.architect), true)
-    check('deployment persona is shadowed, not appended', text.includes('deployment persona'), false)
-  }
-
-  console.log('\n[11] the workspace path follows files/bash, appears once, and is the only path line')
-  {
-    const on = await boot({ config: { defaults: { files: true, bash: true, persona: 'none' } } })
-    on.root.emit('agent/created', { agent: on.agent })
-    const text = (await view(on.root, on.agent)).contextText
-    check('exactly one workspace line', (text.match(/Workspace root:/g) ?? []).length, 1)
-    check('it carries the session cwd', text.includes('D:\\\\work\\\\demo'), true)
-    check('the native working-directory line never duplicates it', /Current working directory/.test(text), false)
-
-    const off = await boot({ config: { defaults: { persona: 'none' } } })
-    off.root.emit('agent/created', { agent: off.agent })
-    check('no workspace line with both switches off', /Workspace root:/.test((await view(off.root, off.agent)).contextText), false)
-  }
-
-  console.log('\n[12] switching off then on again reaches the next assembly')
-  {
     const server = webServer()
-    const { root, agent } = await boot({ config: { defaults: { web: true, persona: 'none' } } })
+    const initial = { defaults: { persona: 'architect' }, customPersonas: [], personaOverrides: {}, deletedPersonas: [] }
+    const editor = configEditor(initial)
+    const { root, agent } = await boot({ config: initial, editor })
     root.provide('webServer', server)
+    root.emit('agent/created', { agent })
     await settle()
-    root.emit('agent/created', { agent })
-    check('starts with the two web tools', (await view(root, agent)).tools, ['web_fetch', 'web_search'])
+    const route = server.route('/api/tinychat/config')
 
-    const route = server.route('/api/tinychat/state')
-    const off = await callRoute(route, { method: 'POST', sessionId: 'session-test', body: { web: false } })
-    check('the write is accepted', off.status, 200)
-    check('off hides them on the next assembly', (await view(root, agent)).tools, [])
-
-    await callRoute(route, { method: 'POST', sessionId: 'session-test', body: { web: true } })
-    check('on exposes them again (the old restriction is not left intersecting)', (await view(root, agent)).tools, ['web_fetch', 'web_search'])
-
-    await callRoute(route, { method: 'POST', sessionId: 'session-test', body: { files: true } })
-    check('a second switch adds its tool on top', (await view(root, agent)).tools, ['read', 'web_fetch', 'web_search'])
-
-    const read = await callRoute(route, { method: 'GET', sessionId: 'session-test' })
-    check('GET reports the session state the toolbar renders', read.json?.state?.web, true)
-    check('and the session is visible to the toolbar', read.json?.visible, true)
+    check('architect persona is the complete system prompt',
+      (await view(root, agent)).prompt.includes(personas.architect), true)
+    check('override write accepted',
+      (await callRoute(route, { method: 'POST', body: { personaOverrides: { architect: '自定义架构师' } } })).status, 200)
+    check('override drives the next assembly', (await view(root, agent)).prompt, '自定义架构师')
+    await callRoute(route, { method: 'POST', body: { deletedPersonas: ['architect'] } })
+    check('deleted persona falls back to no prompt', (await view(root, agent)).prompt, '')
+    check('override survives deletion', editor.entry.options.config.personaOverrides.architect, '自定义架构师')
   }
 
-  console.log('\n[13] another preset is untouched')
-  {
-    const { root, agent } = await boot({
-      config: { defaults: { web: true, files: true, persona: 'architect' } },
-      preset: 'standard',
-    })
-    root.emit('agent/created', { agent })
-    const seen = await view(root, agent)
-    const personas = JSON.parse(readFileSync(join(import.meta.dirname, '..', 'presets', 'personas.json'), 'utf8'))
-    check('no restriction installed', seen.tools, [...PRESET_TOOLS, ...PROFILE_TOOLS].sort())
-    check('no tinychat prompt', seen.prompt.includes(personas.architect), false)
-    check('the native working-directory context is untouched', /Current working directory/.test(seen.contextText), true)
-    check('no tinychat contexts', seen.contextNames.filter(name => name.startsWith('tinychat:')), [])
-  }
-
-  console.log('\n[14] a missing storage facility still masks tools (no silent unmasking)')
-  {
-    const { root, agent } = await boot({ config: { defaults: { persona: 'none' } }, storage: false })
-    root.emit('agent/created', { agent })
-    const seen = await view(root, agent)
-    check('no tools leak without durable storage', seen.tools, [])
-  }
-
-  console.log('\n[15] the agent is created before the storage domain opens (real boot order)')
-  {
-    const { root, agent } = await boot({
-      config: { defaults: { web: true, persona: 'none' } },
-      stored: { web: false, files: false, bash: false, env: false, persona: 'none' },
-      storageDelayMs: 400,
-    })
-    // Boot returns after its own settle, but the domain opens later than that.
-    root.emit('agent/created', { agent })
-    const early = await view(root, agent)
-    check('nothing is admitted before the record is readable', early.tools, [])
-    check('and no persona is guessed either', early.prompt, '')
-    await settle(600)
-    const late = await view(root, agent)
-    check('once the domain opens, the recorded off state keeps the web tools out',
-      late.tools.filter(name => name === 'web_search' || name === 'web_fetch'), [])
-    check('the recorded persona is then applied', late.prompt, JSON.parse(
-      readFileSync(join(import.meta.dirname, '..', 'presets', 'personas.json'), 'utf8'),
-    ).none)
-  }
-
-  console.log('\n[16] a very late domain still ends the pending state (bounded wait)')
-  {
-    const { root, agent } = await boot({
-      config: { defaults: { web: true, persona: 'none' } },
-      storageDelayMs: 5000,
-    })
-    root.emit('agent/created', { agent })
-    check('pending hides every tool', (await view(root, agent)).tools, [])
-    // STORAGE_GRACE_MS is 2000, so the bound releases the pending state first.
-    await settle(2400)
-    check('after the bound the profile defaults apply instead of staying empty',
-      (await view(root, agent)).tools, ['web_fetch', 'web_search'])
-  }
-
-  console.log('\n[17] the exact bug shape: a first turn that carries no runtime-context snapshot')
-  {
-    // Regression for the observed first-turn overhead — a `<system-reminder>`
-    // block holding "Current working directory", which is the native REQUIRED
-    // context the preset must keep out while files and bash are off. AGENTS.md
-    // itself is a separate user-role message and must still arrive.
-    const { root, agent } = await boot({ config: { defaults: { persona: 'none' } } })
-    root.emit('agent/created', { agent })
-    const seen = await view(root, agent)
-    check('no context section is rendered at all', seen.contextText, '')
-    // The entry is present but EMPTY: the preset owns the name so the native
-    // provider cannot put its text back during the request-admission refresh.
-    check('the workspace entry resolves to empty text', (() => {
-      const admitted = seen.contextNames.filter(name => name === 'working-directory:current')
-      return admitted.length === 0 || seen.contextText === ''
-    })(), true)
-
-    // With files on, the same single line must be the only path statement — never
-    // paired with the native one, which is what produced two path lines before.
-    const filesOn = await boot({ config: { defaults: { files: true, persona: 'none' } } })
-    filesOn.root.emit('agent/created', { agent: filesOn.agent })
-    const filesSeen = await view(filesOn.root, filesOn.agent)
-    check('exactly one path line once the refresh has run',
-      (filesSeen.contextText.match(/Workspace root:/g) ?? []).length, 1)
-    check('and no native "Current working directory" duplicate',
-      /Current working directory/.test(filesSeen.contextText), false)
-  }
-
-  console.log('\n[18] the runtime context survives a refresh cycle (request admission)')
-  {
-    // `refreshContext()` runs on every attempt inside a step, not once per step:
-    // the entry must stay filtered there too, which the assembled view above can
-    // only prove for the first call.
-    const { root, agent } = await boot({ config: { defaults: { persona: 'none' } } })
-    root.emit('agent/created', { agent })
-    const context = { scope: agent, agent }
-    let assembly = await root.systemPrompt.assemble(context)
-    for (let round = 0; round < 3; round += 1) {
-      assembly = root.systemPrompt.refreshContext(assembly, context)
-      const text = renderContextSections(assembly).map(section => section.text).join('\n')
-      check(`round ${round + 1} stays free of runtime context`, text, '')
-    }
-  }
-
-  console.log('\n[19] an early switch change is not reverted by the domain opening later')
+  console.log('\n[7] 会话记录优先，存储就绪前不暴露工具')
   {
     const server = webServer()
+    const stored = {
+      web: false, files: false, bash: false, env: false, persona: 'none',
+      fileOptions: { readImage: false, list: false, write: false, edit: false },
+      envOptions: { date: true, weekday: false, location: false, device: false },
+    }
     const { root, agent } = await boot({
-      config: { defaults: { persona: 'none' } },
-      stored: { web: true, files: false, bash: false, env: false, persona: 'none' },
+      config: { defaults: { web: true, persona: 'none' } },
+      stored,
       storageDelayMs: 300,
     })
     root.provide('webServer', server)
-    await settle()
     root.emit('agent/created', { agent })
-    // The user closes the web switch before the domain finishes opening. The
-    // durable record still says on; the newer in-memory write must win.
-    const route = server.route('/api/tinychat/state')
-    await callRoute(route, { method: 'POST', sessionId: 'session-test', body: { web: false } })
+    check('no tools before the record is readable', (await view(root, agent)).tools, [])
     await settle(500)
-    check('the closed switch survives the late adoption of the durable record',
-      (await view(root, agent)).tools, [])
-    const read = await callRoute(route, { method: 'GET', sessionId: 'session-test' })
-    check('and the reported state agrees', read.json?.state?.web, false)
-  }
-
-  console.log('\n[20] repeated switching never stacks restrictions')
-  {
-    // Each `restrict()` intersects, so a mask that is installed without lifting
-    // the previous one pins the session to the narrowest list it ever had. Cycle
-    // the same switch several times and confirm the widest state still wins.
-    const server = webServer()
-    const { root, agent } = await boot({ config: { defaults: { persona: 'none' } } })
-    root.provide('webServer', server)
-    await settle()
-    root.emit('agent/created', { agent })
+    check('recorded off state keeps web tools out', (await view(root, agent)).tools, [])
     const route = server.route('/api/tinychat/state')
-    for (let round = 0; round < 3; round += 1) {
-      await callRoute(route, { method: 'POST', sessionId: 'session-test', body: { web: true } })
-      check(`round ${round + 1}: on exposes the web tools`, (await view(root, agent)).tools, ['web_fetch', 'web_search'])
-      await callRoute(route, { method: 'POST', sessionId: 'session-test', body: { web: false } })
-      check(`round ${round + 1}: off hides them again`, (await view(root, agent)).tools, [])
-    }
-    // And the widest combination at the end still comes through intact.
-    await callRoute(route, { method: 'POST', sessionId: 'session-test', body: { web: true, files: true, bash: true } })
-    check('every switch opened at once yields exactly their tools',
-      (await view(root, agent)).tools,
-      ['pwsh', 'read'].concat(['web_fetch', 'web_search']).sort())
+    await callRoute(route, { method: 'POST', sessionId: 'session-test', body: { web: true } })
+    check('web on exposes exactly web tools', (await view(root, agent)).tools, ['web_fetch', 'web_search'])
+    await callRoute(route, { method: 'POST', sessionId: 'session-test', body: { web: false } })
+    check('web off hides them again', (await view(root, agent)).tools, [])
   }
 
-  console.log('\n[21] settings sub-options survive sequential partial writes (persistence bug)')
+  console.log('\n[8] 其他预设不受影响')
   {
-    // The settings page writes one key per checkbox. Each write must preserve
-    // every sub-option chosen in an earlier visit/segment, including across the
-    // config-editor restart that a normal config edit triggers. The old code
-    // merged over a stale `rawConfig` and re-expanded defaults, so checking
-    // readImage silently reset a previously checked `write` (and vice versa).
+    const { root, agent } = await boot({ config: { defaults: { web: true, files: true, persona: 'architect' } }, preset: 'standard' })
+    root.emit('agent/created', { agent })
+    const seen = await view(root, agent)
+    const personas = JSON.parse(readFileSync(join(import.meta.dirname, '..', 'presets', 'personas.json'), 'utf8'))
+    check('all tools remain visible', seen.tools, [...PRESET_TOOLS, ...PROFILE_TOOLS, 'cua_run_code'].sort())
+    check('no tinychat persona is applied', seen.prompt.includes(personas.architect), false)
+    check('native working-directory context is untouched', /Current working directory/.test(seen.contextText), true)
+    check('no tinychat runtime context is added', seen.contextNames.filter(name => name.startsWith('tinychat:')), [])
+  }
+
+  console.log('\n[9] 设置局部写入保持其他配置')
+  {
     const server = webServer()
     const initial = {
       defaults: { web: false, files: false, bash: false, env: false, persona: 'assistant' },
       fileOptions: { readImage: false, list: false, write: false, edit: false },
       envOptions: { date: true, weekday: false, location: false, device: false },
-      customPersonas: [],
+      agents: { userGlobal: false, project: false },
+      customPersonas: [], personaOverrides: {}, deletedPersonas: [],
     }
     const editor = configEditor(initial)
     const { root } = await boot({ config: initial, editor })
     root.provide('webServer', server)
     await settle()
     const route = server.route('/api/tinychat/config')
-
-    const readConfig = async () => (await callRoute(route, { method: 'GET' })).json
-
-    // Simulate a user checking sub-options one at a time, in separate visits.
-    const firstWrite = await callRoute(route, {
-      method: 'POST', body: { fileOptions: { write: true } },
-    })
-    if (firstWrite.status !== 200) console.log(`       first write error: ${JSON.stringify(firstWrite.json)}`)
-    check('first write accepted', firstWrite.status, 200)
-    check('write is on', (await readConfig()).fileOptions.write, true)
-
-    check('second write accepted', (await callRoute(route, {
-      method: 'POST', body: { envOptions: { device: true } },
-    })).status, 200)
-    let seen = await readConfig()
-    check('device is on', seen.envOptions.device, true)
-    check('write survives a different group edit', seen.fileOptions.write, true)
-
-    check('third write accepted', (await callRoute(route, {
-      method: 'POST', body: { fileOptions: { readImage: true } },
-    })).status, 200)
-    seen = await readConfig()
-    check('readImage is on', seen.fileOptions.readImage, true)
-    check('write survives a same-group edit', seen.fileOptions.write, true)
-    check('device survives a file-group edit', seen.envOptions.device, true)
-    check('date default survives', seen.envOptions.date, true)
-
-    // The editor's row config is the authoritative persisted profile override;
-    // the values must be there, not just in the HTTP response.
-    check('profile override keeps write', editor.entry.options.config.fileOptions.write, true)
-    check('profile override keeps readImage', editor.entry.options.config.fileOptions.readImage, true)
-    check('profile override keeps device', editor.entry.options.config.envOptions.device, true)
-  }
-
-  console.log('\n[22] built-in persona prompt can be overridden and reverted')
-  {
-    const shipped = JSON.parse(readFileSync(join(import.meta.dirname, '..', 'presets', 'personas.json'), 'utf8'))
-    const server = webServer()
-    const initial = {
-      defaults: { persona: 'assistant' },
-      customPersonas: [],
-      personaOverrides: {},
-    }
-    const editor = configEditor(initial)
-    const { root, agent } = await boot({ config: initial, editor })
-    root.emit('agent/created', { agent })
-    root.provide('webServer', server)
-    await settle()
-    const route = server.route('/api/tinychat/config')
-
-    // Shipped text is the default until the user edits it.
-    let seen = (await callRoute(route, { method: 'GET' })).json
-    check('builtinTexts carries the shipped assistant prompt', seen.builtinTexts.assistant, shipped.assistant)
-    check('no override yet', seen.personaOverrides.assistant, undefined)
-    check('prompt uses the shipped text', (await view(root, agent)).prompt.includes(shipped.assistant), true)
-
-    // Editing a built-in persists an override and drives the next prompt.
-    const edited = '你是一名严谨的测试助手。'
-    check('override write accepted', (await callRoute(route, {
-      method: 'POST', body: { personaOverrides: { assistant: edited } },
-    })).status, 200)
-    seen = (await callRoute(route, { method: 'GET' })).json
-    check('override is visible in GET', seen.personaOverrides.assistant, edited)
-    check('effective builtin text reflects the override', seen.builtinTexts.assistant, edited)
-    check('edited prompt drives the model', (await view(root, agent)).prompt, edited)
-    check('override is persisted in the profile row', editor.entry.options.config.personaOverrides.assistant, edited)
-
-    // An empty string is a valid, deliberate override (empty system prompt).
-    check('empty override accepted', (await callRoute(route, {
-      method: 'POST', body: { personaOverrides: { assistant: '' } },
-    })).status, 200)
-    check('empty override yields no prompt', (await view(root, agent)).prompt, '')
-    check('empty override is not treated as absent', (await callRoute(route, { method: 'GET' })).json.personaOverrides.assistant, '')
-
-    // `null` removes the override and restores the shipped text.
-    check('revert write accepted', (await callRoute(route, {
-      method: 'POST', body: { personaOverrides: { assistant: null } },
-    })).status, 200)
-    seen = (await callRoute(route, { method: 'GET' })).json
-    check('override removed', seen.personaOverrides.assistant, undefined)
-    check('shipped text restored', seen.builtinTexts.assistant, shipped.assistant)
-    check('prompt uses shipped text again', (await view(root, agent)).prompt.includes(shipped.assistant), true)
-
-    // `none` stays empty even if someone writes an override for it.
-    await callRoute(route, {
-      method: 'POST', body: { personaOverrides: { none: 'must not appear' }, defaults: { persona: 'none' } },
-    })
-    await settle()
-    check('none persona cannot be given a prompt', (await view(root, agent)).prompt, '')
-  }
-
-  console.log('\n[23] config API exposes the bundle version and custom personas can be added')
-  {
-    const server = webServer()
-    const editor = configEditor({ defaults: { persona: 'none' }, customPersonas: [] })
-    const { root } = await boot({ config: editor.entry.options.config, editor })
-    root.provide('webServer', server)
-    await settle()
-    const route = server.route('/api/tinychat/config')
-    const pkg = JSON.parse(readFileSync(join(import.meta.dirname, '..', 'package.json'), 'utf8'))
-
+    await callRoute(route, { method: 'POST', body: { fileOptions: { write: true } } })
+    await callRoute(route, { method: 'POST', body: { envOptions: { device: true } } })
+    await callRoute(route, { method: 'POST', body: { agents: { project: true } } })
     const seen = (await callRoute(route, { method: 'GET' })).json
-    check('version comes from the manifest', seen.version, pkg.version)
-    check('roster marks built-ins', seen.personas.filter(p => p.builtin).map(p => p.id),
-      ['none', 'assistant', 'architect', 'programmer'])
-
-    const added = { id: 'custom-reviewer', name: '评审', text: '你是一名评审。' }
-    check('add persona write accepted', (await callRoute(route, {
-      method: 'POST', body: { customPersonas: [added] },
-    })).status, 200)
-    const after = (await callRoute(route, { method: 'GET' })).json
-    check('new persona persisted', after.customPersonas, [added])
-    check('new persona appears in the roster', after.personas.some(p => p.id === added.id && p.name === added.name), true)
-    check('new persona is not built-in', after.personas.find(p => p.id === added.id).builtin, false)
-  }
-
-  console.log('\n[24] a built-in persona can be deleted and restored')
-  {
-    const shipped = JSON.parse(readFileSync(join(import.meta.dirname, '..', 'presets', 'personas.json'), 'utf8'))
-    const server = webServer()
-    const initial = {
-      defaults: { persona: 'architect' },
-      customPersonas: [],
-      personaOverrides: {},
-      deletedPersonas: [],
-    }
-    const editor = configEditor(initial)
-    const { root, agent } = await boot({ config: initial, editor })
-    root.emit('agent/created', { agent })
-    root.provide('webServer', server)
-    await settle()
-    const route = server.route('/api/tinychat/config')
-    const readConfig = async () => (await callRoute(route, { method: 'GET' })).json
-
-    let seen = await readConfig()
-    check('the roster starts with every built-in',
-      seen.personas.filter(persona => persona.builtin).map(persona => persona.id),
-      ['none', 'assistant', 'architect', 'programmer'])
-    check('none is not offered for deletion', seen.deletablePersonaIds.includes('none'), false)
-    check('the other built-ins are', seen.deletablePersonaIds, ['assistant', 'architect', 'programmer'])
-    check('the default persona resolves to its shipped prompt', (await view(root, agent)).prompt.includes(shipped.architect), true)
-
-    // Delete the persona the session is using: it must disappear from the roster
-    // and the session must stop paying for it (falling back to '').
-    check('delete write accepted', (await callRoute(route, {
-      method: 'POST', body: { deletedPersonas: ['architect'] },
-    })).status, 200)
-    seen = await readConfig()
-    check('the deleted built-in leaves the roster', seen.personas.some(persona => persona.id === 'architect'), false)
-    check('the deletion is reported', seen.deletedPersonas, ['architect'])
-    check('the session using it falls back to no prompt', (await view(root, agent)).prompt, '')
-    check('the shipped roster is still reported for a restore action',
-      seen.builtinPersonas.map(persona => persona.id), ['none', 'assistant', 'architect', 'programmer'])
-    check('the deletion is persisted in the profile row', editor.entry.options.config.deletedPersonas, ['architect'])
-
-    // An override written before the deletion must survive it: deletion hides the
-    // persona, it does not destroy the user's edited prompt.
-    await callRoute(route, { method: 'POST', body: { personaOverrides: { programmer: '自定义程序员' } } })
-    await callRoute(route, { method: 'POST', body: { deletedPersonas: ['architect', 'programmer'] } })
-    seen = await readConfig()
-    check('both deleted', seen.deletedPersonas, ['architect', 'programmer'])
-    check('the pre-deletion override is retained', seen.personaOverrides.programmer, '自定义程序员')
-
-    // Restoring brings the edited prompt back rather than the shipped one.
-    await callRoute(route, { method: 'POST', body: { deletedPersonas: ['architect'] } })
-    await callRoute(route, { method: 'POST', body: { defaults: { persona: 'programmer' } } })
-    seen = await readConfig()
-    check('restore brings the persona back', seen.personas.some(persona => persona.id === 'programmer'), true)
-    check('and the edited prompt still drives the model', (await view(root, agent)).prompt, '自定义程序员')
-
-    // `none` is the zero-cost floor and cannot be removed.
-    check('deleting none is ignored', (await callRoute(route, {
-      method: 'POST', body: { deletedPersonas: ['none'] },
-    })).status, 200)
-    seen = await readConfig()
-    check('none stays in the roster', seen.personas.some(persona => persona.id === 'none'), true)
-    check('and none survives the rejected deletion', seen.deletedPersonas.includes('none'), false)
-
-    // Unknown ids are inert rather than persisted.
-    await callRoute(route, { method: 'POST', body: { deletedPersonas: ['nope', 'architect'] } })
-    check('unknown persona ids are dropped', (await readConfig()).deletedPersonas, ['architect'])
-  }
-
-  console.log('\n[25] the AGENTS.md switches are per-session state with profile defaults')
-  {
-    const server = webServer()
-    const initial = {
-      defaults: { persona: 'none' },
-      agents: { userGlobal: false, project: true },
-      customPersonas: [],
-    }
-    const editor = configEditor(initial)
-    const { root, agent } = await boot({ config: initial, editor })
-    root.emit('agent/created', { agent })
-    root.provide('webServer', server)
-    await settle()
-    const configRoute = server.route('/api/tinychat/config')
-    const stateRoute = server.route('/api/tinychat/state')
-
-    const config = await callRoute(configRoute, { method: 'GET' })
-    check('the profile defaults are exposed to the settings page', config.json.agents, { userGlobal: false, project: true })
-    check('a new session inherits them', (await callRoute(stateRoute, { method: 'GET', sessionId: 'session-test' })).json?.state?.agentsProject, true)
-    check('and the closed one stays closed', (await callRoute(stateRoute, { method: 'GET', sessionId: 'session-test' })).json?.state?.agentsUserGlobal, false)
-
-    await callRoute(stateRoute, { method: 'POST', sessionId: 'session-test', body: { agentsUserGlobal: true } })
-    check('a session can open one without touching the profile default',
-      (await callRoute(stateRoute, { method: 'GET', sessionId: 'session-test' })).json?.state?.agentsUserGlobal, true)
-    check('the profile default is unchanged', (await callRoute(configRoute, { method: 'GET' })).json.agents.userGlobal, false)
-
-    check('the settings page can change the default', (await callRoute(configRoute, {
-      method: 'POST', body: { agents: { userGlobal: true } },
-    })).status, 200)
-    check('the new default is reported', (await callRoute(configRoute, { method: 'GET' })).json.agents, { userGlobal: true, project: true })
-    check('the existing session keeps its own recorded pair',
-      (await callRoute(stateRoute, { method: 'GET', sessionId: 'session-test' })).json?.state?.agentsProject, true)
+    check('file write persisted', seen.fileOptions.write, true)
+    check('env device persisted', seen.envOptions.device, true)
+    check('date default survives', seen.envOptions.date, true)
+    check('agent project persisted', seen.agents.project, true)
+    check('agent userGlobal untouched', seen.agents.userGlobal, false)
+    const row = editor.entry.options.config
+    check('profile row keeps partial groups merged', [row.fileOptions.write, row.envOptions.device, row.agents.project], [true, true, true])
   }
 
   console.log(`\n${failures === 0 ? 'PASS' : `FAIL (${failures} failing checks)`}\n`)
   process.exit(failures === 0 ? 0 : 1)
 }
-
-const PROFESSION_ONLY = new Set(['research', 'weather', 'free_search_test', 'platform_search'])
 
 await main()

@@ -14,8 +14,8 @@
 ## Get started in three steps
 
 1. **Pick the mode**: choose "Tinychat" when creating a session (or set it as default under Settings → Agent presets).
-2. **Switch on what you need**: six icons sit to the left of the composer — 🌐 Web, 📁 Files, `>_` Bash, 🕐 Environment, then 📄+person for user-level `AGENTS.md` and 📄 for project-level `AGENTS.md`. Hover for a description, click to toggle. The persona dropdown next to them changes roles on the fly.
-3. **Set the defaults**: under Settings → Tinychat, configure the initial switches, tool granularity, persona text, `AGENTS.md` defaults, and environment options for new sessions. The plugin version appears at the bottom of the page.
+2. **Switch on what you need**: four icons sit to the left of the composer — 🌐 Web, 📁 Files, `>_` Bash, and 🕐 Environment. Hover for a description, click to toggle. The persona dropdown next to them changes roles on the fly.
+3. **Configure settings**: under Settings → Tinychat, configure the initial switches, tool granularity, persona text, `AGENTS.md` reading scope, and environment options. The plugin version appears at the bottom of the page.
 
 Switch changes take effect on the **next request** and never rewrite earlier turns.
 
@@ -58,7 +58,7 @@ While a switch is off the file is neither read nor injected, so the model never 
 
 The reason for this default: a user-level `AGENTS.md` applies to every project, so it is easy to have it slip into a conversation without noticing. Off by default means only what you hand over is carried.
 
-The switches are **per session**, flipped from the last two toolbar icons (📄+person is user-level, 📄 is project-level); the same pair in Settings only sets the default for **new** sessions.
+The two `AGENTS.md` switches live under Settings → Tinychat and are no longer in the composer toolbar. They are **profile-level settings** that apply to every Tinychat session from the next request; both are off by default.
 
 Content already committed to a session's history is not removed by closing a switch — history is never rewritten, which matches how DSH itself behaves.
 

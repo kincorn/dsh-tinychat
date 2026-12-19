@@ -35,6 +35,9 @@ const { Context } = await import(from('@deepseek-ai/cordis'))
 const { createScope, bindScopeParent, scopeTarget } = await import(from('@deepseek-ai/dsh-scope'))
 const homePaths = await import(from('@deepseek-ai/dsh-home-paths'))
 const nativeInstructions = await import(from('@deepseek-ai/dsh-agent-instructions'))
+// Match Desktop: the Host has no DSH_INSTALL_DIR environment variable and
+// must resolve DSH packages from profileContext.installAnchor instead.
+delete process.env.DSH_INSTALL_DIR
 
 const PLUGIN = pathToFileURL(join(import.meta.dirname, '..', 'lib', 'index.js')).href
 
@@ -78,13 +81,13 @@ function fakeFileSystem() {
 }
 
 /** A session stub with the durable surface the native plugin reconciles against. */
-function makeSession() {
+function makeSession(preset) {
   const events = []
   const surface = { nodes: [], contentGeneration: 0 }
   return {
     id: 'session-agents',
-    header: { cwd: CWD, agentPreset: 'tinychat' },
-    ownEvents: () => [{ type: 'agent-preset/selected', data: { agentPreset: 'tinychat' } }],
+    header: { cwd: CWD, agentPreset: preset },
+    ownEvents: () => [{ type: 'agent-preset/selected', data: { agentPreset: preset } }],
     surface,
     events,
     eventAt: seq => events[seq - 1],
@@ -204,6 +207,7 @@ function configEditor(initialConfig) {
  */
 async function boot({ config, stored, storageDelayMs = 20, preset = 'tinychat' } = {}) {
   const root = new Context()
+  root.provide('profileContext', { installAnchor: join(INSTALL, 'package.json') })
   root.provide('logger', {
     error: message => console.error(`  [host log] ${message}`),
     warn: message => console.warn(`  [host log] ${message}`),
@@ -216,14 +220,18 @@ async function boot({ config, stored, storageDelayMs = 20, preset = 'tinychat' }
     get: id => (id === agent.session.id ? agent : undefined),
     list: () => [agent],
   })
-  root.provide('workingDirectory', { ensure: async () => CWD, get: () => CWD })
+  root.provide('workingDirectory', {
+    ensure: async () => CWD,
+    get: () => CWD,
+    host: () => undefined,
+  })
   root.provide('fs', fakeFileSystem())
 
   const presetKey = { preset }
   const agent = { id: 'agent-object', ctx: undefined, session: undefined }
   bindScopeParent(agent, presetKey)
   agent.ctx = createScope(root, agent, {}).ctx
-  agent.session = makeSession()
+  agent.session = makeSession(preset)
   agent.inbox = makeInbox()
 
   const { apply } = await import(PLUGIN)
@@ -290,117 +298,69 @@ function present(text) {
 }
 
 async function main() {
-  console.log('\n[1] the native plugin itself is reachable (so the switches gate something)')
+  console.log('\n[1] 默认关闭：不注入任何 AGENTS.md')
   {
-    check('the shipped plugin exposes apply()', typeof nativeInstructions.apply, 'function')
-    check('and its row name is unchanged', nativeInstructions.name, 'agent-instructions')
-  }
-
-  console.log('\n[2] both switches closed (the shipped default): nothing is injected')
-  {
+    check('原生指令插件可用', typeof nativeInstructions.apply, 'function')
     const { root, agent } = await boot({ config: { defaults: { persona: 'none' } } })
     const text = (await oneStep(root, agent)).join('\n')
-    check('no instruction message arrives', text, '')
-    check('and none of the three files leaks in', present(text), { global: false, agentsGlobal: false, project: false })
+    check('无指令消息', text, '')
+    check('三个候选文件都未泄漏', present(text), { global: false, agentsGlobal: false, project: false })
   }
 
-  console.log('\n[3] both switches open: both chains arrive, rendered by the native plugin')
+  console.log('\n[2] 全开：两条链由原生插件合并渲染，且不重复注入')
   {
     const { root, agent } = await boot({
       config: { agents: { userGlobal: true, project: true }, defaults: { persona: 'none' } },
     })
     const blocks = await oneStep(root, agent)
     const text = blocks.join('\n')
-    check('exactly one durable instruction message', blocks.length, 1)
-    check('the message is wrapped in the native <system-reminder> frame', /<system-reminder>/.test(text), true)
-    check('the harness-home file is included', present(text).global, true)
-    check('the shared agents-root file is included', present(text).agentsGlobal, true)
-    check('the project file is included', present(text).project, true)
-    check('the baseline is not re-injected on the next step', (await oneStep(root, agent)).length, 0)
+    check('恰好一条持久指令消息', blocks.length, 1)
+    check('保留原生 system-reminder 包装', /<system-reminder>/.test(text), true)
+    check('用户级与项目级内容均到达', present(text), { global: true, agentsGlobal: true, project: true })
+    check('下一步不重复注入基线', (await oneStep(root, agent)).length, 0)
   }
 
-  console.log('\n[4] only 用户级 open: the project chain stays out')
+  console.log('\n[3] 只开用户级 / 只开项目级时另一条链保持关闭')
   {
-    const { root, agent } = await boot({
-      config: { agents: { userGlobal: true, project: false }, defaults: { persona: 'none' } },
-    })
-    const text = (await oneStep(root, agent)).join('\n')
-    check('the user-global files arrive', present(text).global && present(text).agentsGlobal, true)
-    check('no project instruction arrives', text.includes('FILE-PROJECT'), false)
+    const userOnly = await boot({ config: { agents: { userGlobal: true, project: false }, defaults: { persona: 'none' } } })
+    const userText = (await oneStep(userOnly.root, userOnly.agent)).join('\n')
+    check('仅用户级：全局文件到达', present(userText).global && present(userText).agentsGlobal, true)
+    check('仅用户级：项目文件不到达', userText.includes('FILE-PROJECT'), false)
+
+    const projectOnly = await boot({ config: { agents: { userGlobal: false, project: true }, defaults: { persona: 'none' } } })
+    const projectText = (await oneStep(projectOnly.root, projectOnly.agent)).join('\n')
+    check('仅项目级：项目文件到达', projectText.includes('FILE-PROJECT'), true)
+    check('仅项目级：用户级文件被屏蔽', projectText.includes('FILE-USER-GLOBAL') || projectText.includes('FILE-AGENTS-HOME'), false)
   }
 
-  console.log('\n[5] only 项目级 open: both user-global files stay out')
-  {
-    const { root, agent } = await boot({
-      config: { agents: { userGlobal: false, project: true }, defaults: { persona: 'none' } },
-    })
-    const text = (await oneStep(root, agent)).join('\n')
-    check('the project file arrives', text.includes('FILE-PROJECT'), true)
-    check('the harness-home file is blocked', text.includes('FILE-USER-GLOBAL'), false)
-    check('the shared agents-root file is blocked', text.includes('FILE-AGENTS-HOME'), false)
-  }
-
-  console.log('\n[6] runtime toggling through the session route reaches the next step')
+  console.log('\n[4] 设置页保存 AGENTS.md 配置后，对已有会话下一轮生效')
   {
     const server = webServer()
     const { root, agent } = await boot({ config: { defaults: { persona: 'none' } } })
     root.provide('webServer', server)
     await settle()
-    const route = server.route('/api/tinychat/state')
+    const route = server.route('/api/tinychat/config')
 
-    check('starts silent', (await oneStep(root, agent)).join('\n'), '')
-
-    check('turn on 用户级', (await callRoute(route, {
-      method: 'POST', sessionId: agent.session.id, body: { agentsUserGlobal: true },
+    check('初始静默', (await oneStep(root, agent)).join('\n'), '')
+    check('开启用户级配置写入成功', (await callRoute(route, {
+      method: 'POST', body: { agents: { userGlobal: true } },
     })).status, 200)
     let text = (await oneStep(root, agent)).join('\n')
-    check('the user-global file now arrives', present(text).global, true)
-    check('the project file still does not', text.includes('FILE-PROJECT'), false)
+    check('用户级文件在已有会话出现', present(text).global, true)
+    check('项目级仍关闭', text.includes('FILE-PROJECT'), false)
 
-    check('turn on 项目级 as well', (await callRoute(route, {
-      method: 'POST', sessionId: agent.session.id, body: { agentsProject: true },
-    })).status, 200)
+    await callRoute(route, { method: 'POST', body: { agents: { project: true } } })
     text = (await oneStep(root, agent)).join('\n')
-    check('the project file now arrives too', text.includes('FILE-PROJECT'), true)
+    check('项目级文件随后出现', text.includes('FILE-PROJECT'), true)
 
-    check('turn both off', (await callRoute(route, {
-      method: 'POST', sessionId: agent.session.id, body: { agentsUserGlobal: false, agentsProject: false },
-    })).status, 200)
-    check('nothing is injected again', (await oneStep(root, agent)).join('\n'), '')
-
-    // Re-enabling must work as reliably as the first enable: a leftover `fs`
-    // provision or a leaked baseline would make this pass inject nothing.
-    check('turn 项目级 back on', (await callRoute(route, {
-      method: 'POST', sessionId: agent.session.id, body: { agentsProject: true },
-    })).status, 200)
-    text = (await oneStep(root, agent)).join('\n')
-    check('the project file arrives again after a full off/on cycle', text.includes('FILE-PROJECT'), true)
-    check('and the closed user-global chain stays out', present(text).global, false)
-
-    const read = await callRoute(route, { method: 'GET', sessionId: agent.session.id })
-    check('the state reports both switches', [read.json?.state?.agentsUserGlobal, read.json?.state?.agentsProject], [false, true])
+    await callRoute(route, { method: 'POST', body: { agents: { userGlobal: false, project: false } } })
+    check('全部关闭后不再注入', (await oneStep(root, agent)).join('\n'), '')
   }
 
-  console.log('\n[7] a recorded off state outranks an open profile default')
+  console.log('\n[5] 其他预设不挂载本插件的 AGENTS.md 加载器')
   {
-    const { root, agent } = await boot({
-      config: { agents: { userGlobal: true, project: true }, defaults: { persona: 'none' } },
-      stored: { web: false, files: false, bash: false, env: false, persona: 'none', agentsUserGlobal: false, agentsProject: false },
-      storageDelayMs: 60,
-    })
-    check('the durable record keeps both chains closed', (await oneStep(root, agent)).join('\n'), '')
-  }
-
-  console.log('\n[8] another preset sees neither the switches nor a blocked chain')
-  {
-    const { root, agent } = await boot({
-      config: { agents: { userGlobal: false, project: false } },
-      preset: 'standard',
-    })
-    // With no tinychat composition there is no mount at all, so the native
-    // plugin is not present and nothing is injected either way; the assertion is
-    // that the preset did not become an AGENTS.md injector behind the user's back.
-    check('no instruction message for a foreign preset', (await oneStep(root, agent)).join('\n'), '')
+    const { root, agent } = await boot({ config: { agents: { userGlobal: true, project: true } }, preset: 'standard' })
+    check('非 tinychat 会话无新注入', (await oneStep(root, agent)).join('\n'), '')
   }
 
   console.log(`\n${failures === 0 ? 'PASS' : `FAIL (${failures} failing checks)`}\n`)

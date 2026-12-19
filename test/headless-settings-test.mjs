@@ -2,7 +2,8 @@
  * Headless-browser verification of the tinychat settings persistence bug.
  *
  * Downloads nothing: uses the Playwright Chromium already cached by the host
- * and the already-running DSH Web GUI at http://127.0.0.1:50295.
+ * and an already-running DSH Web GUI (DSH_WEB_TEST_BASE, default
+ * http://127.0.0.1:50311; token via DSH_WEB_TEST_TOKEN).
  *
  * Scenario (mirrors the user's report):
  *   1. Open the real GUI, go to Settings → 微聊模式.
@@ -13,7 +14,7 @@
 import { loadChromium, resolveChromium } from './chromium.mjs'
 const { chromium } = loadChromium()
 
-const BASE = 'http://127.0.0.1:50311'
+const BASE = process.env.DSH_WEB_TEST_BASE ?? 'http://127.0.0.1:50311'
 const TOKEN = process.env.DSH_WEB_TEST_TOKEN ?? ''
 const ENTRY = TOKEN === '' ? BASE : `${BASE}/?token=${TOKEN}`
 const EXECUTABLE = resolveChromium(chromium)
