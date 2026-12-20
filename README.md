@@ -1,6 +1,6 @@
 # Tinychat
 
-> Zero-overhead chat mode with flexible access to tools such as web search, files, and commands, plus preset multi-persona system prompts.
+English | [中文](README.zh.md)
 
 **Tinychat** turns DSH into a lightweight, flexible chat box:  it sends only what you type, with no extra prompt bloat or additional token usage. When you need tools such as web access, file operations, or command execution, click the button beside it to enable them instantly and mix and match them freely. You can also choose a suitable persona and inject your own custom system prompt.
 
