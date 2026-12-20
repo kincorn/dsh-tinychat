@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Tinychat",
-    "description": "A lightweight chatbox alternative: flexible system prompts and on-demand tool sets — your companion for getting more from premium models.",
+    "description": "Zero-overhead chat mode with flexible access to tools such as web search, files, and commands, plus preset multi-persona system prompts.",
     "detail": "docs/DETAIL.en.md"
   }
 }

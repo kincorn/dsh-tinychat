@@ -80,8 +80,7 @@ try {
   const presetCard = page.locator('[data-agent-preset-id="tinychat"]')
   const presetText = await presetCard.innerText()
   check('Agent 预设页显示 tinychat 卡片', await presetCard.count(), 1)
-  check('卡片包含模式说明', presetText.includes('模式说明'), true)
-  check('卡片包含如何使用', presetText.includes('如何使用'), true)
+  check('卡片包含统一简介文案', presetText.includes('零额外开销的聊天模式，可灵活开启联网、文件、命令等工具，预设多角色系统提示词。'), true)
   check('卡片不再显示加载失败', presetText.includes('加载失败'), false)
   await closeSettings()
 

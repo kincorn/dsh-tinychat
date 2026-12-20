@@ -34,7 +34,7 @@
         id: tinychat
         name: 微聊模式
         description: >-
-          模式说明：低开销的聊天预设，默认只发送所选人设，不加载工具 Schema 或环境信息。如何使用：新建会话选择「微聊模式」，在输入框工具行按需打开联网、文件、Bash、环境；在「设置 → 微聊模式」配置默认开关、工具子项、人设与 AGENTS.md。全部关闭时首轮只包含你的消息。
+          零额外开销的聊天模式，可灵活开启联网、文件、命令等工具，预设多角色系统提示词。
         order: 10
         plugins:
           # Shadowed per Agent with the selected persona.
