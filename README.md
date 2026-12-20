@@ -32,19 +32,19 @@ The npm package ships prebuilt JavaScript, so it needs no local build step or ru
 ## Is it for you?
 
 - **Save tokens on premium models**: tired of paying for tool schemas you never use on a simple question? Tinychat keeps them all tucked away by default.
-- **Control what the model sees**: web search, file access, Bash, date/environment info, and whether `AGENTS.md` is read at all — each can be controlled separately.
+- **Control what the model sees**: web search, file access, Bash, computer use, date/environment info, and whether `AGENTS.md` is read at all — each can be controlled separately.
 - **Change the tone**: three built-in personas — Assistant, Architect, Programmer — plus your own custom system prompts. Delete the ones you never use.
 - **Start clean**: with the "None" persona and every switch off, the model receives only your message. Zero extra overhead.
 
 ## Get started in three steps
 
 1. **Pick the mode**: choose "Tinychat" when creating a session (or set it as default under Settings → Agent presets).
-2. **Switch on what you need**: four icons sit to the left of the composer — 🌐 Web, 📁 Files, `>_` Bash, and 🕐 Environment. Hover for a description, click to toggle. The persona dropdown next to them changes roles on the fly.
+2. **Switch on what you need**: the toolbar has five switches — 🌐 Web, 📁 Files, `>_` Bash, 🕐 Environment, and the pointer-icon **Computer use** — followed by the persona dropdown. Hover for a description, click to toggle.
 3. **Configure settings**: under Settings → Tinychat, configure the initial switches, tool granularity, persona text, `AGENTS.md` reading scope, and environment options. The plugin version appears at the bottom of the page.
 
 Switch changes take effect on the **next request** and never rewrite earlier turns.
 
-## What the four tool switches do
+## What the five tool switches do
 
 | Switch         | What the model gains when on                                                            |
 | -------------- | --------------------------------------------------------------------------------------- |
@@ -52,10 +52,12 @@ Switch changes take effect on the **next request** and never rewrite earlier tur
 | 📁 Files       | Read workspace files; optionally image reading, directory listing, writing, and editing |
 | `>_` Bash      | Run terminal commands (PowerShell on Windows)                                           |
 | 🕐 Environment | Inject the current date and, if you opt in, weekday, location, and device               |
+| Pointer icon / Computer use | Use DSH's computer-use tools (`cua_run_code` / `cua`) to inspect and operate desktop apps; off by default |
 
 - With **Files** or **Bash** on, the model is told where the workspace root is, so it can work directly in your current project.
 - **Web** only declares that searching is available; it never forces the model to search.
 - **Environment** adds just a date line by default; weekday, location, and device appear only if you enable them in Settings.
+- **Computer use** only decides whether this session exposes DSH's computer-use tools. It never bypasses DSH's per-app access approval, system mouse/keyboard approval, or safety confirmations; if computer use is disabled in DSH, this switch alone cannot grant that capability.
 
 ## Personas: how the model talks
 
@@ -92,11 +94,12 @@ Content already committed to a session's history is not removed by closing a swi
 - **The key to saving tokens**: leave a switch off unless you actually need it — keep 🌐 off when you're not searching, and both `AGENTS.md` switches off when your project has no conventions to share.
 - **Images**: `read_image` is a Files sub-option; whether the model can understand an image also depends on whether your profile has a vision bridge plugin installed.
 - **Directory listing**: DSH has no native `list` tool, so the Files sub-option uses `glob`.
-- **Per-session memory**: the four tool switches and the persona are remembered per session and survive a DSH restart. The two `AGENTS.md` switches are profile-level settings under Settings → Tinychat and apply to every Tinychat session from the next request. Settings only sets the initial values of the four tool switches and persona for **new** sessions.
+- **Per-session memory**: the five tool switches and the persona are remembered per session and survive a DSH restart. The two `AGENTS.md` switches are profile-level settings under Settings → Tinychat and apply to every Tinychat session from the next request. Settings only sets the initial values of the five tool switches and persona for **new** sessions; those defaults are snapshotted when the session is created, so later settings edits never rewrite an existing session.
 
 ## Data and permissions
 
 - Tinychat has no telemetry and makes no network requests of its own. Web tools are exposed only after you enable **Web**.
 - Plugin settings are saved in your DSH profile, and per-session toolbar state is stored in DSH's storage domain.
 - `AGENTS.md` is read only after you enable the relevant switch. File, image, and terminal tools stay hidden until you enable them for the session.
+- **Computer use** is off by default. Even when enabled here, DSH's global computer-use switch and per-app approvals still control what the model may inspect or operate.
 - The package has no runtime npm dependencies.

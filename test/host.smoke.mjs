@@ -1,4 +1,4 @@
-﻿/**
+/**
  * In-process integration test of the tinychat host half.
  *
  * It builds a miniature Host out of the REAL shipped packages — `cordis`,
@@ -47,6 +47,7 @@ delete process.env.DSH_INSTALL_DIR
 
 const PLUGIN = pathToFileURL(join(import.meta.dirname, '..', 'lib', 'index.js')).href
 const TOOL_REGISTRY_PLUGIN = pathToFileURL(join(import.meta.dirname, '..', 'lib', 'tool-registry.js')).href
+const { allowedTools } = await import(pathToFileURL(join(import.meta.dirname, '..', 'lib', 'config.js')).href)
 
 /**
  * Every tool the preset rows and the profile's other bundles could register.
@@ -559,6 +560,67 @@ async function main() {
     check('agent userGlobal untouched', seen.agents.userGlobal, false)
     const row = editor.entry.options.config
     check('profile row keeps partial groups merged', [row.fileOptions.write, row.envOptions.device, row.agents.project], [true, true, true])
+  }
+
+  console.log('\n[10] 操作电脑开关、新会话默认值与旧记录迁移')
+  {
+    const server = webServer()
+    const initial = {
+      defaults: { web: false, files: false, bash: false, env: false, cua: false, persona: 'none' },
+      fileOptions: { readImage: false, list: false, write: false, edit: false },
+      envOptions: { date: true, weekday: false, location: false, device: false },
+      agents: { userGlobal: false, project: false },
+      customPersonas: [], personaOverrides: {}, deletedPersonas: [],
+    }
+    const editor = configEditor(initial)
+    const { root, agent } = await boot({ config: initial, editor })
+    root.provide('webServer', server)
+    root.emit('agent/created', { agent })
+    await settle()
+    check('computer use defaults off', (await view(root, agent)).tools, [])
+    check('raw and program CUA names are both allowed when on',
+      allowedTools({ web: false, bash: false, cua: true, files: false, fileOptions: {}, envOptions: {} }).sort(),
+      ['cua', 'cua_run_code'])
+
+    const stateRoute = server.route('/api/tinychat/state')
+    await callRoute(stateRoute, { method: 'POST', sessionId: 'session-test', body: { cua: true } })
+    const on = await view(root, agent)
+    check('session switch on exposes only cua_run_code', on.tools, ['cua_run_code'])
+    check('visible tool list agrees', on.visible, ['cua_run_code'])
+    await callRoute(stateRoute, { method: 'POST', sessionId: 'session-test', body: { cua: false } })
+    check('session switch off hides it again', (await view(root, agent)).tools, [])
+
+    const enabledConfig = {
+      ...initial,
+      defaults: { ...initial.defaults, cua: true },
+    }
+    const enabledEditor = configEditor(enabledConfig)
+    const enabledServer = webServer()
+    const enabled = await boot({ config: enabledConfig, editor: enabledEditor })
+    enabled.root.provide('webServer', enabledServer)
+    enabled.root.emit('agent/created', { agent: enabled.agent })
+    check('a new session inherits an enabled default', (await view(enabled.root, enabled.agent)).tools, ['cua_run_code'])
+    await callRoute(enabledServer.route('/api/tinychat/config'), {
+      method: 'POST', body: { defaults: { cua: false } },
+    })
+    check('the session keeps its snapshotted default after later profile edits',
+      (await view(enabled.root, enabled.agent)).tools, ['cua_run_code'])
+
+    const afterOff = await boot({ config: { defaults: { cua: false, persona: 'none' } } })
+    afterOff.root.emit('agent/created', { agent: afterOff.agent })
+    check('a session created after the edit starts off', (await view(afterOff.root, afterOff.agent)).tools, [])
+
+    const legacyStored = {
+      web: false, files: false, bash: false, env: false, persona: 'none',
+      fileOptions: { readImage: false, list: false, write: false, edit: false },
+      envOptions: { date: true, weekday: false, location: false, device: false },
+    }
+    const legacy = await boot({
+      config: { defaults: { cua: true, persona: 'none' } },
+      stored: legacyStored,
+    })
+    legacy.root.emit('agent/created', { agent: legacy.agent })
+    check('a record from before the switch existed stays off', (await view(legacy.root, legacy.agent)).tools, [])
   }
 
   console.log(`\n${failures === 0 ? 'PASS' : `FAIL (${failures} failing checks)`}\n`)

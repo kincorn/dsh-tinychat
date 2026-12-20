@@ -1,5 +1,6 @@
 /**
- * Headless-browser verification of the v1.0.3 icon toolbar.
+ * Headless-browser verification of the icon toolbar, including the v1.3.1
+ * computer-use switch at the end.
  *
  * Downloads nothing: uses the Playwright Chromium already cached by the host
  * and a running DSH Web GUI. Start it with:
@@ -8,13 +9,13 @@
  * base URL with DSH_WEB_TEST_BASE; the Chromium path is auto-detected from
  * playwright-core, or can be set explicitly via DSH_CHROMIUM.
  *
- * Assertions (mirrors doc/v1.0.3 工具栏图标化设计.md §6.1):
- *   1. six role=switch buttons (four tool switches + two AGENTS.md switches);
+ * Assertions:
+ *   1. five role=switch buttons (four tool switches + 操作电脑);
  *   2. each has empty visible text and exactly one inline SVG;
- *   3. aria-label order 联网 / 文件 / Bash / 环境 / 用户级 AGENTS.md / 项目级 AGENTS.md;
+ *   3. aria-label order 联网 / 文件 / Bash / 环境 / 操作电脑, with 操作电脑 immediately before the persona dropdown;
  *   4. each title carries its label plus an explanatory fragment;
- *   5. clicking the first switch flips aria-checked and the Host state, then
- *      restores the original value (no lasting session change);
+ *   5. clicking a switch flips aria-checked and the Host state, then restores
+ *      the original value (no lasting session change); 操作电脑 starts off;
  *   6. toolbar width < 320px, single switch <= 28px, and no wrap at 560px;
  *   7. no `slot entry crashed in 'conversation.input.left'` in the console;
  *   8. light/dark screenshots written to a temp dir (never the repository).
@@ -91,24 +92,29 @@ try {
   await page.getByRole('menuitem', { name: /微聊模式/ }).first().click({ timeout: 8000 })
   await page.waitForTimeout(1200)
 
-  // Find the current sessionId from the toolbar fetch URL by observing the API.
-  // The toolbar calls /api/tinychat/state?sessionId=<id>; read it from the
-  // network log rather than guessing internal store APIs.
-  const sessionUrl = await page.evaluate(async () => {
-    // The active session id is reflected in the current URL hash/query in
-    // some builds; fall back to reading DSH's own store through a probe.
-    return window.location.href
+  // The toolbar calls /api/tinychat/state?sessionId=<id>; read the id from
+  // observed resource URLs rather than guessing internal store APIs.
+  const sessionId = await page.evaluate(() => {
+    const urls = performance.getEntriesByType('resource')
+      .map(item => item.name)
+      .filter(name => name.includes('/api/tinychat/state?sessionId='))
+    return urls.length === 0 ? null : new URL(urls.at(-1)).searchParams.get('sessionId')
   })
+  checkTrue('current session id observed from toolbar state request', typeof sessionId === 'string' && sessionId !== '')
+  const readState = () => page.evaluate(async (id) => {
+    const response = await fetch(`/api/tinychat/state?sessionId=${encodeURIComponent(id)}`)
+    return response.json()
+  }, sessionId)
 
   let switches = page.getByRole('switch')
-  check('toolbar renders four tool switches', await switches.count(), 4)
-  if (await switches.count() !== 4) {
+  check('toolbar renders five tool switches', await switches.count(), 5)
+  if (await switches.count() !== 5) {
     console.log('body tail:', (await page.locator('body').innerText()).slice(-800))
     throw new Error('toolbar did not render; cannot continue assertions')
   }
 
-  const labels = ['联网', '文件', 'Bash', '环境']
-  const fragments = ['web_search', 'read 固定可用', 'pwsh', '日期']
+  const labels = ['联网', '文件', 'Bash', '环境', '操作电脑']
+  const fragments = ['web_search', 'read 固定可用', 'pwsh', '日期', 'cua_run_code']
   for (let i = 0; i < labels.length; i++) {
     const btn = switches.nth(i)
     check(`switch ${i} innerText empty`, (await btn.innerText()).trim(), '')
@@ -123,8 +129,17 @@ try {
   const firstBox = await switches.first().boundingBox()
   checkTrue(`single switch width <= 28 (got ${firstBox?.width})`, firstBox !== null && firstBox.width <= 28)
   const row = switches.first().locator('xpath=..')
+  const controlOrder = await row.evaluate(element => [...element.children].map((child) => {
+    if (child.tagName === 'BUTTON' && child.getAttribute('role') === 'switch') {
+      return child.getAttribute('aria-label')
+    }
+    if (child.tagName === 'SPAN' && child.querySelector('select')) return '人设'
+    return null
+  }).filter(Boolean))
+  check('操作电脑 follows the four tool switches and precedes the persona dropdown',
+    controlOrder, ['联网', '文件', 'Bash', '环境', '操作电脑', '人设'])
   const rowBox = await row.boundingBox()
-  // Six 26px switches, four gaps and the persona select; 300px keeps the row on
+  // Five 26px switches, gaps and the persona select; 320px keeps the row on
   // one line in a 1440px window while still catching accidental label text.
   checkTrue(`toolbar row width < 320 (got ${rowBox?.width})`, rowBox !== null && rowBox.width < 320)
   const wideHeight = rowBox?.height ?? 0
@@ -143,6 +158,20 @@ try {
   await switches.first().click()
   await page.waitForTimeout(400)
   check('aria-checked restored', await switches.first().getAttribute('aria-checked'), beforeChecked)
+
+  // Computer use starts off for a new session; its switch persists through the
+  // same Host state route and restores cleanly.
+  const cua = switches.last()
+  check('操作电脑 starts off in a new session', await cua.getAttribute('aria-checked'), 'false')
+  check('Host state also starts with cua off', (await readState()).state.cua, false)
+  await cua.click()
+  await page.waitForTimeout(500)
+  check('操作电脑 aria-checked turns on', await cua.getAttribute('aria-checked'), 'true')
+  check('Host session state stores cua on', (await readState()).state.cua, true)
+  await cua.click()
+  await page.waitForTimeout(500)
+  check('操作电脑 aria-checked restores off', await cua.getAttribute('aria-checked'), 'false')
+  check('Host session state restores cua off', (await readState()).state.cua, false)
 
   // Screenshots in light and dark themes (temp dir only). The theme control
   // is in 账号菜单 → 设置 → 通用设置 → 外观 (浅色 / 深色 / 跟随系统).
@@ -175,7 +204,7 @@ try {
   const crashed = consoleErrors.filter(t => t.includes("slot entry crashed in 'conversation.input.left'"))
   check('no slot entry crash', crashed.length, 0)
 
-  console.log(`\nscreenshots saved to ${shotDir} (current url ${sessionUrl})`)
+  console.log(`\nscreenshots saved to ${shotDir} (session ${sessionId})`)
 } catch (error) {
   failures += 1
   console.error('TEST ERROR:', error?.stack ?? error)

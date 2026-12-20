@@ -10,6 +10,7 @@
           files: false
           bash: false
           env: false
+          cua: false
           persona: assistant
         agents:
           userGlobal: false

@@ -74,12 +74,27 @@ try {
     await page.waitForTimeout(400)
     await page.getByRole('menuitem', { name: /设置/ }).first().click({ timeout: 8000 })
     await page.waitForTimeout(1000)
-    // Click the tinychat nav item to render its settings section.
-    const nav = page.getByText('微聊模式', { exact: true })
+    // Click the settings nav item to render its section. Once a tinychat
+    // session is active the composer preset button has the same label and
+    // comes first in DOM order, so select the last matching button (the nav).
+    const nav = page.getByRole('button', { name: '微聊模式', exact: true })
     if (await nav.count() > 0) {
-      await nav.first().click({ timeout: 8000 })
+      await nav.last().click({ timeout: 8000 })
       await page.waitForTimeout(1000)
     }
+  }
+  async function closeSettings() {
+    const close = page.getByRole('button', { name: '关闭', exact: true }).first()
+    if (await close.count() > 0) {
+      await close.click({ timeout: 5000 }).catch(async () => {
+        await page.keyboard.press('Escape')
+      })
+    } else {
+      await page.keyboard.press('Escape')
+    }
+    await page.getByRole('heading', { name: '新建会话默认值' })
+      .waitFor({ state: 'hidden', timeout: 3000 }).catch(() => {})
+    await page.waitForTimeout(500)
   }
   await openSettings()
   console.log('settings url:', page.url())
@@ -100,6 +115,7 @@ try {
   // Identify the checkboxes in the 环境子项 and 文件子项 groups by their labels.
   const envSection = section.filter({ has: page.getByRole('heading', { name: '环境子项' }) })
   const fileSection = section.filter({ has: page.getByRole('heading', { name: '文件子项' }) })
+  const defaultsSection = section.filter({ has: page.getByRole('heading', { name: '新建会话默认值' }) })
 
   // Each row is a <label> wrapping the checkbox and its text, so getByLabel
   // works; fall back to the row's checkbox if the accessible name differs.
@@ -107,10 +123,12 @@ try {
   const envWeekday = rowCheckbox(envSection, '星期')
   const fileReadImage = rowCheckbox(fileSection, '图像读取')
   const fileWrite = rowCheckbox(fileSection, '新建')
+  const cuaDefault = rowCheckbox(defaultsSection, '操作电脑')
   console.log('checkbox counts:', {
     envWeekday: await envWeekday.count(),
     fileReadImage: await fileReadImage.count(),
     fileWrite: await fileWrite.count(),
+    cuaDefault: await cuaDefault.count(),
   })
 
   const before = await page.evaluate(async () => {
@@ -121,7 +139,9 @@ try {
     envWeekday: !before.envOptions.weekday,
     fileReadImage: !before.fileOptions.readImage,
     fileWrite: !before.fileOptions.write,
+    cua: !before.defaults.cua,
   }
+  check('操作电脑 default checkbox matches the config API', await cuaDefault.isChecked(), before.defaults.cua === true)
   console.log('toggling to:', JSON.stringify(target))
 
   await envWeekday.setChecked(target.envWeekday)
@@ -129,21 +149,12 @@ try {
   await fileReadImage.setChecked(target.fileReadImage)
   await page.waitForTimeout(400)
   await fileWrite.setChecked(target.fileWrite)
+  await page.waitForTimeout(400)
+  await cuaDefault.setChecked(target.cua)
   await page.waitForTimeout(800)
 
   // Close the settings page the way a user would, then reopen it.
-  const closeButtons = [
-    page.getByRole('button', { name: /关闭|close/i }),
-    page.getByRole('button', { name: /返回|back/i }),
-  ]
-  let closed = false
-  for (const btn of closeButtons) {
-    try {
-      if (await btn.count() > 0) { await btn.first().click({ timeout: 3000 }); closed = true; break }
-    } catch { /* try next */ }
-  }
-  if (!closed) await page.keyboard.press('Escape')
-  await page.waitForTimeout(800)
+  await closeSettings()
   await openSettings()
   await page.waitForTimeout(600)
 
@@ -155,10 +166,13 @@ try {
   }
   const envSection2 = section2.filter({ has: page.getByRole('heading', { name: '环境子项' }) })
   const fileSection2 = section2.filter({ has: page.getByRole('heading', { name: '文件子项' }) })
+  const defaultsSection2 = section2.filter({ has: page.getByRole('heading', { name: '新建会话默认值' }) })
 
   check('环境子项 / 星期 persisted', await rowCheckbox(envSection2, '星期').isChecked(), target.envWeekday)
   check('文件子项 / 图像读取 persisted', await rowCheckbox(fileSection2, '图像读取').isChecked(), target.fileReadImage)
   check('文件子项 / 新建覆盖 persisted', await rowCheckbox(fileSection2, '新建').isChecked(), target.fileWrite)
+  check('新建会话默认值 / 操作电脑 persisted',
+    await rowCheckbox(defaultsSection2, '操作电脑').isChecked(), target.cua)
 
   // Also verify through the API that the persisted values match the UI.
   const after = await page.evaluate(async () => {
@@ -173,6 +187,7 @@ try {
   check('API write matches', after.fileOptions.write, target.fileWrite)
   check('API untouched date default survives', after.envOptions.date, before.envOptions.date)
   check('API untouched device sub-option survives', after.envOptions.device, before.envOptions.device)
+  check('API cua default matches', after.defaults.cua, target.cua)
 
   // Restore the original config so the user's profile is unchanged.
   await page.evaluate(async (cfg) => {
@@ -193,6 +208,7 @@ try {
   check('profile restored: defaults', restored.defaults, apiConfig.defaults)
   check('profile restored: fileOptions', restored.fileOptions, apiConfig.fileOptions)
   check('profile restored: envOptions', restored.envOptions, apiConfig.envOptions)
+
 } catch (error) {
   failures += 1
   console.error('TEST ERROR:', error?.stack ?? error)

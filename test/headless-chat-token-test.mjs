@@ -46,7 +46,7 @@ try {
     .filter(name => name.includes('/api/tinychat/state?sessionId=')))
   const sessionId = new URL(stateUrls.at(-1)).searchParams.get('sessionId')
   await postJson(`/api/tinychat/state?sessionId=${encodeURIComponent(sessionId)}`, {
-    web: false, files: false, bash: false, env: false, persona: 'none',
+    web: false, files: false, bash: false, env: false, cua: false, persona: 'none',
     fileOptions: { readImage: false, list: false, write: false, edit: false },
     envOptions: { date: true, weekday: false, location: false, device: false },
   })
@@ -68,8 +68,36 @@ try {
   check('全关首轮有回复且显示 token 用量', match !== null, true)
   check(`全关首轮 token 用量不超过 ${TOKEN_BUDGET}`, tokens !== null && tokens <= TOKEN_BUDGET, true)
 
+  // The completed turn above finalized that session, so the next shortcut
+  // creates a genuinely new one. It must inherit the configured default and
+  // keep its snapshotted choice when the profile default changes again.
+  await postJson('/api/tinychat/config', { defaults: { cua: true } })
+  await page.keyboard.press('Control+Alt+n')
+  await page.waitForTimeout(1200)
+  let nextTrigger = page.getByRole('button', { name: /标准模式/ }).first()
+  if (await nextTrigger.count() === 0) nextTrigger = page.getByRole('button', { name: /微聊模式/ }).first()
+  await nextTrigger.click({ timeout: 8000 })
+  await page.waitForTimeout(300)
+  await page.getByRole('menuitem', { name: /微聊模式/ }).first().click({ timeout: 8000 })
+  await page.waitForTimeout(1100)
+  const newStateUrls = await page.evaluate(() => performance.getEntriesByType('resource')
+    .map(item => item.name)
+    .filter(name => name.includes('/api/tinychat/state?sessionId=')))
+  const newSessionId = new URL(newStateUrls.at(-1)).searchParams.get('sessionId')
+  check('new session has its own id', newSessionId !== sessionId, true)
+  const cuaSwitch = page.getByRole('switch', { name: '操作电脑' })
+  check('new session inherits the 操作电脑 default', await cuaSwitch.getAttribute('aria-checked'), 'true')
+  await postJson('/api/tinychat/config', { defaults: { cua: original.defaults.cua === true } })
+  await page.waitForTimeout(400)
+  const newState = await page.evaluate(async (id) => {
+    const response = await fetch(`/api/tinychat/state?sessionId=${encodeURIComponent(id)}`)
+    return response.json()
+  }, newSessionId)
+  check('existing session keeps its snapshotted 操作电脑 state', newState.state.cua, true)
+  await postJson(`/api/tinychat/state?sessionId=${encodeURIComponent(newSessionId)}`, { cua: false })
+
   await postJson('/api/tinychat/config', { agents: original.agents })
-  // Leave the new session in standard mode.
+  // Leave the second new session in standard mode.
   const presetTrigger = page.getByRole('button', { name: /微聊模式/ }).first()
   if (await presetTrigger.count() > 0) {
     await presetTrigger.click({ timeout: 5000 }).catch(() => {})
