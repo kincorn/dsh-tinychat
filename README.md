@@ -2,6 +2,9 @@
 
 English | [中文](README.zh.md)
 
+[![npm version](https://img.shields.io/npm/v/dsh-tinychat)](https://www.npmjs.com/package/dsh-tinychat)
+[![License: MIT](https://img.shields.io/github/license/kincorn/dsh-tinychat)](LICENSE)
+
 **Tinychat** turns DSH into a lightweight, flexible chat box:  it sends only what you type, with no extra prompt bloat or additional token usage. When you need tools such as web access, file operations, or command execution, click the button beside it to enable them instantly and mix and match them freely. You can also choose a suitable persona and inject your own custom system prompt.
 
 ![Tinychat toolbar in the DSH composer](docs/screenshots/toolbar-light.png)
