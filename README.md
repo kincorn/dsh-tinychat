@@ -1,148 +1,70 @@
-# 微聊模式（tinychat）
+# Tinychat
 
-**微聊模式**让 DSH 变成一只轻快灵活的聊天盒子：只带上你说的话，不塞入多余的提示词和额外token消耗。需要联网、文件、命令操作等工具时，点一下旁边的按钮立即开启，自由组合。还可以选择合适的人设，注入自已定制的系统提示词。
+> Zero-overhead chat mode with flexible access to tools such as web search, files, and commands, plus preset multi-persona system prompts.
 
-## 它适合你吗？
+**Tinychat** turns DSH into a lightweight, flexible chat box:  it sends only what you type, with no extra prompt bloat or additional token usage. When you need tools such as web access, file operations, or command execution, click the button beside it to enable them instantly and mix and match them freely. You can also choose a suitable persona and inject your own custom system prompt.
 
-* 想在**贵模型**上省 token：问个简单问题却带上一大堆用不上的工具说明？微聊模式默认把它们全部收起来。
-* 想**控制模型能看到什么**：联网搜索、读取文件、执行 Bash、查看日期环境、是否读取 `AGENTS.md`——各自一个开关，随时开合。
-* 想**换个说话方式**：内置助理 / 架构师 / 程序员三种人设，还能自己写系统提示词、保存成自定义人设；不用的人设可以直接删掉。
-* 想要一个**干净的开始**：选择「无」人设、所有开关全关时，模型收到的只有你的消息——零额外开销。
+## Is it for you?
 
-## 三步上手
+- **Save tokens on premium models**: tired of paying for tool schemas you never use on a simple question? Tinychat keeps them all tucked away by default.
+- **Control what the model sees**: web search, file access, Bash, date/environment info, and whether `AGENTS.md` is read at all — each with its own switch.
+- **Change the tone**: three built-in personas — Assistant, Architect, Programmer — plus your own custom system prompts. Delete the ones you never use.
+- **Start clean**: with the "None" persona and every switch off, the model receives only your message. Zero extra overhead.
 
-1. **选择模式**：新建会话时选「微聊模式」（也可在「设置 → Agent 预设」里设为默认）。
-2. **按需开关**：输入框左侧有四个图标——🌐 联网、📁 文件、`>_` Bash、🕐 环境；鼠标悬停可看说明，点击即可切换。旁边的人设下拉可随时换角色。
-3. **设置**：「设置 → 微聊模式」里可调整新建会话的默认开关、工具粒度、人设内容、AGENTS.md 读取范围和环境变量，页尾还能看到插件版本。
+## Get started in three steps
 
-开关变更**于下一轮请求生效**，不会改写已经发生的对话。
+1. **Pick the mode**: choose "Tinychat" when creating a session (or set it as default under Settings → Agent presets).
+2. **Switch on what you need**: four icons sit to the left of the composer — 🌐 Web, 📁 Files, `>_` Bash, and 🕐 Environment. Hover for a description, click to toggle. The persona dropdown next to them changes roles on the fly.
+3. **Configure settings**: under Settings → Tinychat, configure the initial switches, tool granularity, persona text, `AGENTS.md` reading scope, and environment options. The plugin version appears at the bottom of the page.
 
-## 四个工具开关，各自做什么
+Switch changes take effect on the **next request** and never rewrite earlier turns.
 
-| 开关        | 打开后模型获得的能力                              |
-| --------- | --------------------------------------- |
-| 🌐 联网     | 搜索网页、抓取网页内容（`web_search` / `web_fetch`） |
-| 📁 文件     | 读取工作区文件；需要时再加图片读取、目录列表、写入、编辑            |
-| `>_` Bash | 执行终端命令（Windows 上为 PowerShell）           |
-| 🕐 环境     | 注入当前日期等环境信息，可勾选星期、地点、设备                 |
+## What the four tool switches do
 
-* **文件**与**Bash**任一打开时，模型会知道工作区根目录在哪，方便它直接操作当前项目。
-* **联网**只声明“可以搜”，不强制模型每次都搜。
-* **环境**默认只给一行日期；地点和设备等信息由你在设置页勾选后才注入。
+| Switch         | What the model gains when on                                                            |
+| -------------- | --------------------------------------------------------------------------------------- |
+| 🌐 Web         | Search and fetch web pages (`web_search` / `web_fetch`)                                 |
+| 📁 Files       | Read workspace files; optionally image reading, directory listing, writing, and editing |
+| `>_` Bash      | Run terminal commands (PowerShell on Windows)                                           |
+| 🕐 Environment | Inject the current date and, if you opt in, weekday, location, and device               |
 
-## 人设：决定模型“怎么说话”
+- With **Files** or **Bash** on, the model is told where the workspace root is, so it can work directly in your current project.
+- **Web** only declares that searching is available; it never forces the model to search.
+- **Environment** adds just a date line by default; weekday, location, and device appear only if you enable them in Settings.
 
-人设就是模型每轮对话前收到的系统提示词。微聊模式内置四种：
+## Personas: how the model talks
 
-* **无**：完全不加提示词，适合干净推理或你自己管理上下文。
-* **助理**（默认）：直接回答，少套话，用你的语言。
-* **架构师**：先厘清约束再给方案，主动指出权衡与风险。
-* **程序员**：给可落地的代码与方案，注明前提和边界。
+A persona is the system prompt the model receives before every turn. Tinychat ships four:
 
-内置人设的提示词**可以修改**（改完点「还原默认」可恢复），也能新增自己的自定义人设。所有这些都在设置页内完成，不弹浏览器对话框。
+- **None**: no prompt at all — clean reasoning, or bring your own context.
+- **Assistant** (default): direct answers, no filler, in your language.
+- **Architect**: clarifies constraints first, then gives a solution with trade-offs and risks called out.
+- **Programmer**: practical code and plans, with prerequisites and edge cases stated.
 
-不想用某个内置人设时，直接点它右边的「删除」即可：它会从下拉列表消失，移入设置页的「已删除」区，随时可以「恢复」。**删除不会丢掉你改过的提示词**，恢复后编辑内容仍在。只有「无」不能删——它是唯一的零提示词选项。原先选了这个被删人设的会话，会自动回到「无」，不会继续为它付费。
+Built-in prompts are **editable** (with a "Restore default" to undo), and you can add your own custom personas. Everything happens inline in Settings — no browser dialogs.
 
-## 关于 AGENTS.md
+Don't need a built-in persona? Click **Delete** next to it: it leaves the dropdown, moves to the "Deleted" section in Settings, and can be restored at any time. **Deleting never discards a prompt you edited**, so restoring brings your text back. Only "None" cannot be deleted — it is the one zero-prompt option. Sessions that were using a deleted persona fall back to "None" instead of paying for a prompt you removed.
 
-`AGENTS.md` 是你写给 Agent 的长期说明（例如项目约定、代码风格）。微聊模式把它拆成**两个开关，默认都关**：
+## About AGENTS.md
 
-| 开关            | 打开后才会读取                                              |
-| ------------- | ---------------------------------------------------- |
-| 用户级 AGENTS.md | `$DSH_HOME/AGENTS.md` 与 `$DSH_AGENTS_HOME/AGENTS.md` |
-| 项目级 AGENTS.md | 项目根目录到你打开的目录这一路上每一层的 `AGENTS.md`                     |
+`AGENTS.md` is the long-form note you leave for the agent (project conventions, code style, and so on). Tinychat splits it into **two switches, both off by default**:
 
-关闭时不读取、不注入，模型完全看不到这些文件。打开后仍由 DSH 的原生机制负责读取与注入，效果和普通会话一致。
+| Switch                  | What is read once it is on                                               |
+| ----------------------- | ------------------------------------------------------------------------ |
+| User-level AGENTS.md    | `$DSH_HOME/AGENTS.md` and `$DSH_AGENTS_HOME/AGENTS.md`                   |
+| Project-level AGENTS.md | Every `AGENTS.md` from the project root down to the directory you opened |
 
-这样设计的原因：用户级 `AGENTS.md` 对每个项目都生效，很容易在你不注意时被带进对话。默认关掉，就等于默认只带上你本人提供的内容。
+While a switch is off the file is neither read nor injected, so the model never sees it. Once on, DSH's native mechanism still does the reading and injecting, exactly as it does for any other session.
 
-两个 AGENTS.md 开关位于「设置 → 微聊模式」，不再出现在输入框工具栏。它们是 **profile 级配置**，对所有微聊模式会话生效（下一轮请求起）；默认都关闭。
+The reason for this default: a user-level `AGENTS.md` applies to every project, so it is easy to have it slip into a conversation without noticing. Off by default means only what you hand over is carried.
 
-已经进入历史的注入内容不会因为关掉开关而消失——历史记录不回溯改写，这和 DSH 的行为一致。
+The two `AGENTS.md` switches live under Settings → Tinychat and are no longer in the composer toolbar. They are **profile-level settings** that apply to every Tinychat session from the next request; both are off by default.
 
-## 小提示
+Content already committed to a session's history is not removed by closing a switch — history is never rewritten, which matches how DSH itself behaves.
 
-* **省 token 的关键**：只打开当前确实需要的开关；不用联网时让 🌐 保持关闭，没有项目约定时让两个 AGENTS.md 开关保持关闭。
-* **图片识别**：`read_image` 只在文件子项里打开；模型能否看懂图片还取决于当前 profile 是否配置了视觉桥接插件。
-* **目录列表**：DSH 没有原生 `list` 工具，文件子项中的“目录列表”通过 `glob` 实现。
-* **会话记忆**：四个工具开关、两个 AGENTS.md 开关与人设按会话分别记住，重启 DSH 后依然保留；设置页只影响**新建**的会话。
+## Good to know
 
-## 开发说明
-
-极低开销的 DSH chatbox 替代。注册 `tinychat`（微聊模式）预设，提供四个会话级工具开关、可切换与可删除的人设、环境信息控制与设置页。v1.2.0 适配 **DSH V0.3**（`engines.dsh: ^0.3.0-rc.4`，实测 `0.3.0-rc.4`）。用户介绍见 `docs/DETAIL.md`（英文 `docs/DETAIL.en.md`），设计依据见 `doc/设计方案.md`。
-
-### 功能
-
-- **四个会话级工具开关**：联网、文件、Bash、环境。变更于下一轮请求生效，历史轮次不被改写；状态按会话持久化在 profile 存储域，Host 重启后仍在。
-  - 联网 → `web_search` / `web_fetch`
-  - 文件 → `read` 固定可用；`read_image`、`glob`、`write`、`edit` 由设置页子项追加
-  - Bash → `bash`（Windows 上为 `pwsh`）
-  - 环境 → 按子项注入日期、星期、地点占位、设备信息
-- **全关首轮零额外上下文**：不加载工具 Schema 或运行时上下文；`cua_run_code` 也不会泄漏。工具由预设作用域的动态根注册表在声明与调用两条路径上统一过滤。
-- **工作区路径**：文件或 Bash 开关打开时注入一行 `Workspace root: "<path>".`，两者同开只注入一次。
-- **人设**：无 / 助理（默认）/ 架构师 / 程序员 + 自定义人设，会话级切换。内置提示词可编辑、还原默认、删除与恢复；自定义人设可新增/编辑/删除。设置页均为内联表单。
-- **AGENTS.md 双开关**：用户级与项目级读取均默认关闭，在「设置 → 微聊模式」中配置，**不再放在输入框工具栏**。设置对所有微聊模式会话生效，下一轮请求起按新设置读取；关闭时对应文件不读取、不注入，打开后由 DSH 原生 `@deepseek-ai/dsh-agent-instructions` 负责发现、字节预算与渲染。
-- **预设说明**：`Agent 预设` 页面中的 tinychat 卡片带有「模式说明」与「如何使用」文案（DSH 原生只展示自定义预设的 `description`，完整内容悬停可见；详见 `doc/设计方案.md`）。
-
-### 使用
-
-1. 新建会话时选择「微聊模式」（或设置 → Agent 预设中设为默认）。
-2. 输入框工具行出现四个图标开关（🌐 联网 / 📁 文件 / `>_` Bash / 🕐 环境）与人设下拉；鼠标悬停可见说明，点击切换，下一轮请求生效。
-3. 设置 → 微聊模式：配置新建会话默认值、工具子项、人设、AGENTS.md 用户级/项目级读取（对所有会话生效）；页尾显示 `插件版本：微聊模式 v<版本号>`。
-
-### 状态与持久化
-
-| 数据                                                                                              | 层级        | 位置                                          |
-| ----------------------------------------------------------------------------------------------- | --------- | ------------------------------------------- |
-| 四个工具开关、人设选择                                                                                     | 会话级       | profile 存储域 `tinychat` 的 `states` 表，每会话一条记录 |
-| 新建会话默认值、AGENTS.md 开关（`agents`）、工具子项、自定义人设、内置人设覆盖（`personaOverrides`）、删除的内置人设（`deletedPersonas`） | profile 级 | `ctx.configEditor` 写入插件配置行                  |
-
-存储域不可用时会话开关退化为进程内存储；设置页配置仍持久化。
-
-### AGENTS.md 实现要点
-
-DSH 原生插件的 `dshHome` / `agentsHome` 取自进程环境，没有配置能单独关闭用户级链。本插件不声明 `agent-instructions` 预设行，而由宿主按会话挂载原生插件：
-
-- 用户级关闭时，在 `isolate('fs')` 子上下文用 `fs` 代理隐藏两个用户级路径；
-- 项目级关闭时传空候选列表；
-- 两条都关闭时不挂载，零开销；
-- 把开关对编码进 `maxSourceBytes`，使每个组合成为独立的 `workspaceBaselineIdentity`。
-
-### 架构
-
-- `lib/config.js`：纯配置/状态/人设/工具白名单/环境文本。
-- `lib/state-store.js`：会话状态存储与异步存储域就绪处理。
-- `lib/instructions.js`：按 profile 级 AGENTS.md 设置挂载/卸载原生指令插件。
-- `lib/prompt.js`：人设、环境上下文、工作区路径与宿主目录行遮蔽。
-- `lib/dsh-runtime.js`：通过 `profileContext.installAnchor` 定位运行中 DSH（环境变量仅测试回退）。
-- `lib/tool-registry.js`：预设作用域动态工具根，实时调用 `tinychatPolicy` 过滤。
-- `lib/index.js`：宿主编排、生命周期与 HTTP 路由。
-- `lib/client.js`：浏览器工具栏与设置页。
-
-### 测试
-
-```bat
-test\run-host-tests.cmd
-test\run-agents-tests.cmd
-```
-
-宿主测试用真实 `dsh-system-prompt`、`dsh-tools`、`dsh-tool-registry-native`、`dsh-scope` 与插件动态根覆盖核心业务：首轮零开销、联网异步工具、文件子项、Bash/工作区路径、环境开关、人设覆盖/删除、会话状态优先、非 tinychat 隔离、设置局部写入，共 9 场景。`run-agents-tests` 用真实原生插件验证 AGENTS.md 默认关、全开、单链、设置页运行时切换、异预设隔离，共 5 场景。两组均在无 `DSH_INSTALL_DIR`、仅 `profileContext.installAnchor` 的桌面环境中运行。
-
-无头浏览器测试（先启动 `dsh --profile web --no-open` 并设置 `DSH_WEB_TEST_TOKEN`，可用 `DSH_WEB_TEST_BASE`、`DSH_CHROMIUM` 覆盖）：
-
-- `headless-toolbar-test.mjs`：四工具开关、人设下拉、图标/提示/宽度/点击翻转。
-- `headless-settings-test.mjs`：环境/文件子项持久化。
-- `headless-personas-test.mjs`：人设编辑、覆盖/还原、自定义新增/删除、版本号。
-- `headless-agents-settings-test.mjs`：AGENTS.md 仅在设置页配置并持久化；`Agent 预设` 卡片含「模式说明」「如何使用」。
-- `headless-chat-token-test.mjs`：真实对话用例，全关首轮发送「只回答：OK」，断言回复完成且总 token 用量 ≤ 64（实测约 9）。
-
-### 已知限制
-
-- 仅支持 DSH V0.3（`engines.dsh: ^0.3.0-rc.4`）；不兼容 DSH 0.2.x。
-- DSH 0.3 的 `Agent 预设` 页面仅为内置预设提供独立的「模式说明/如何使用」弹窗；自定义预设只能展示 `description`，因此 tinychat 的说明写在预设描述中（卡片最多显示四行，悬停可看全文）。
-- `read_image` 仅读取会话工作区内的图片路径，识图依赖 profile 的视觉桥接插件。
-- 目录列表子项映射到 `glob`（DSH 没有原生 `list` 工具）。
-- 关闭 AGENTS.md 开关只阻止后续注入；已写入历史的注入消息不会撤回。
-- 旧版本保存的会话记录中残留的 AGENTS 字段会被忽略，不影响使用。
-
-详见 `doc/设计方案.md`。
+- **The key to saving tokens**: leave a switch off unless you actually need it — keep 🌐 off when you're not searching, and both `AGENTS.md` switches off when your project has no conventions to share.
+- **Images**: `read_image` is a Files sub-option; whether the model can understand an image also depends on whether your profile has a vision bridge plugin installed.
+- **Directory listing**: DSH has no native `list` tool, so the Files sub-option uses `glob`.
+- **Per-session memory**: the four tool switches, the two `AGENTS.md` switches, and the persona are remembered per session and survive a DSH restart; Settings only affects **new** sessions.
