@@ -5,6 +5,7 @@
 - `doc/设计方案.md` ：与项目代码保持一致的设计文档
 - `doc/开发日志.md` ：本项目开发历程的接要
 - `doc/history`：历次开发迭代详情目录
+- `doc/版本发布说明.md` ：后续版本的提交、tag、npm 发布与 dsh-market 同步操作指南（发布前先读）
 
 ## 开发规程
 
@@ -29,3 +30,4 @@
 
 - 本项目托管地址： https://github.com/kincorn/dsh-tinychat
 - 本机已安装 GitHub CLI，且已登录
+- 发布新版本按 `doc/版本发布说明.md` 执行：同步版本号与文档、测试、提交并推送 `main`、创建并推送 `vX.Y.Z` tag、发布 npm，再确认 dsh-market 同步。
