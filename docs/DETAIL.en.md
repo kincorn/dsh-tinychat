@@ -7,7 +7,7 @@
 ## Is it for you?
 
 - **Save tokens on premium models**: tired of paying for tool schemas you never use on a simple question? Tinychat keeps them all tucked away by default.
-- **Control what the model sees**: web search, file access, Bash, date/environment info, and whether `AGENTS.md` is read at all — each with its own switch.
+- **Control what the model sees**: web search, file access, Bash, date/environment info, and whether `AGENTS.md` is read at all — each can be controlled separately.
 - **Change the tone**: three built-in personas — Assistant, Architect, Programmer — plus your own custom system prompts. Delete the ones you never use.
 - **Start clean**: with the "None" persona and every switch off, the model receives only your message. Zero extra overhead.
 
@@ -67,4 +67,4 @@ Content already committed to a session's history is not removed by closing a swi
 - **The key to saving tokens**: leave a switch off unless you actually need it — keep 🌐 off when you're not searching, and both `AGENTS.md` switches off when your project has no conventions to share.
 - **Images**: `read_image` is a Files sub-option; whether the model can understand an image also depends on whether your profile has a vision bridge plugin installed.
 - **Directory listing**: DSH has no native `list` tool, so the Files sub-option uses `glob`.
-- **Per-session memory**: the four tool switches, the two `AGENTS.md` switches, and the persona are remembered per session and survive a DSH restart; Settings only affects **new** sessions.
+- **Per-session memory**: the four tool switches and the persona are remembered per session and survive a DSH restart. The two `AGENTS.md` switches are profile-level settings under Settings → Tinychat and apply to every Tinychat session from the next request. Settings only sets the initial values of the four tool switches and persona for **new** sessions.

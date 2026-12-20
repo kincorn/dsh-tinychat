@@ -3,7 +3,7 @@
 
 - insert:
     - id: tinychat
-      name: '@local/dsh-tinychat'
+      name: 'dsh-tinychat'
       config:
         defaults:
           web: false
@@ -49,7 +49,7 @@
           # Agent-scoped tools such as cua_run_code. AGENTS.md loading is
           # mounted by the Host row from the profile-level settings.
           - id: tinychat-tool-registry
-            name: '@local/dsh-tinychat/tool-registry'
+            name: 'dsh-tinychat/tool-registry'
 
           - id: tool-web
             name: '@deepseek-ai/dsh-tool-web'

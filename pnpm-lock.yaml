@@ -7,7 +7,7 @@ settings:
 importers:
 
   .:
-    dependencies:
+    devDependencies:
       playwright-core:
         specifier: 1.56.0
         version: 1.56.0

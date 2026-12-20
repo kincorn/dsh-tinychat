@@ -4,10 +4,32 @@ English | [中文](README.zh.md)
 
 **Tinychat** turns DSH into a lightweight, flexible chat box:  it sends only what you type, with no extra prompt bloat or additional token usage. When you need tools such as web access, file operations, or command execution, click the button beside it to enable them instantly and mix and match them freely. You can also choose a suitable persona and inject your own custom system prompt.
 
+![Tinychat toolbar in the DSH composer](docs/screenshots/toolbar-light.png)
+
+## Installation
+
+Requires DSH **0.3.0-rc.4 or newer within 0.3.x** (`engines.dsh: ^0.3.0-rc.4`).
+
+**DSH Desktop / web interface**
+
+1. Open **Plugins → Add plugin**.
+2. Enter `dsh-tinychat`, choose **Install**, then **Enable now**.
+3. Select **Tinychat** when creating a new session.
+
+**Command line (`web` profile)**
+
+```sh
+dsh plugin --profile web add dsh-tinychat
+```
+
+Restart that `dsh web` process after installation. On DSH Desktop, install from the in-app Plugins page; the command-line method only changes the `web` profile.
+
+The npm package ships prebuilt JavaScript, so it needs no local build step or runtime dependencies. If a release was published within the last 24 hours, pnpm's release-age policy may select the previous version; pin the version explicitly when needed, for example `dsh plugin --profile web add dsh-tinychat@<version>`.
+
 ## Is it for you?
 
 - **Save tokens on premium models**: tired of paying for tool schemas you never use on a simple question? Tinychat keeps them all tucked away by default.
-- **Control what the model sees**: web search, file access, Bash, date/environment info, and whether `AGENTS.md` is read at all — each with its own switch.
+- **Control what the model sees**: web search, file access, Bash, date/environment info, and whether `AGENTS.md` is read at all — each can be controlled separately.
 - **Change the tone**: three built-in personas — Assistant, Architect, Programmer — plus your own custom system prompts. Delete the ones you never use.
 - **Start clean**: with the "None" persona and every switch off, the model receives only your message. Zero extra overhead.
 
@@ -67,4 +89,11 @@ Content already committed to a session's history is not removed by closing a swi
 - **The key to saving tokens**: leave a switch off unless you actually need it — keep 🌐 off when you're not searching, and both `AGENTS.md` switches off when your project has no conventions to share.
 - **Images**: `read_image` is a Files sub-option; whether the model can understand an image also depends on whether your profile has a vision bridge plugin installed.
 - **Directory listing**: DSH has no native `list` tool, so the Files sub-option uses `glob`.
-- **Per-session memory**: the four tool switches, the two `AGENTS.md` switches, and the persona are remembered per session and survive a DSH restart; Settings only affects **new** sessions.
+- **Per-session memory**: the four tool switches and the persona are remembered per session and survive a DSH restart. The two `AGENTS.md` switches are profile-level settings under Settings → Tinychat and apply to every Tinychat session from the next request. Settings only sets the initial values of the four tool switches and persona for **new** sessions.
+
+## Data and permissions
+
+- Tinychat has no telemetry and makes no network requests of its own. Web tools are exposed only after you enable **Web**.
+- Plugin settings are saved in your DSH profile, and per-session toolbar state is stored in DSH's storage domain.
+- `AGENTS.md` is read only after you enable the relevant switch. File, image, and terminal tools stay hidden until you enable them for the session.
+- The package has no runtime npm dependencies.
