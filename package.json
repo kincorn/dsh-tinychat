@@ -1,6 +1,6 @@
 {
   "name": "dsh-tinychat",
-  "version": "1.3.1",
+  "version": "1.3.3",
   "description": "Zero-overhead chat mode with flexible access to tools such as web search, files, and commands, plus preset multi-persona system prompts.",
   "type": "module",
   "license": "MIT",
@@ -44,9 +44,9 @@
     "screenshots.json"
   ],
   "scripts": {
-    "test": "node --test test/package.test.mjs test/config.test.mjs",
+    "test": "node --test test/package.test.mjs test/config.test.mjs test/i18n.test.mjs",
     "test:host": "node test/host.smoke.mjs && node test/host.agents-md.mjs",
-    "test:ui": "node test/headless-toolbar-test.mjs && node test/headless-settings-test.mjs && node test/headless-agents-settings-test.mjs && node test/headless-personas-test.mjs && node test/headless-chat-token-test.mjs",
+    "test:ui": "node test/headless-toolbar-test.mjs && node test/headless-i18n-test.mjs && node test/headless-preset-i18n-test.mjs && node test/headless-settings-test.mjs && node test/headless-agents-settings-test.mjs && node test/headless-personas-test.mjs && node test/headless-chat-token-test.mjs",
     "prepublishOnly": "npm test"
   },
   "dsh": {
@@ -57,6 +57,7 @@
       "platform": "web",
       "immediately": true,
       "inject": [
+        "@deepseek-ai/dsh-client-locale",
         "@deepseek-ai/dsh-client-ui-conversation",
         "@deepseek-ai/dsh-client-ui-settings"
       ]

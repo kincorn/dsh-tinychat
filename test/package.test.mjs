@@ -29,8 +29,10 @@ const REQUIRED_PACKAGE_FILES = [
   'lib/client.js',
   'lib/config.js',
   'lib/dsh-runtime.js',
+  'lib/i18n.js',
   'lib/index.js',
   'lib/instructions.js',
+  'lib/preset.js',
   'lib/prompt.js',
   'lib/state-store.js',
   'lib/tool-registry.js',
@@ -85,6 +87,7 @@ test('exports and DSH bundle entry points exist', () => {
 
   assert.equal(pkg.dsh?.bundle?.patch, './cordis.patch.yml')
   assert.equal(pkg.dsh?.client?.platform, 'web')
+  assert.ok(pkg.dsh?.client?.inject?.includes('@deepseek-ai/dsh-client-locale'))
   assert.ok(pkg.dsh?.client?.inject?.includes('@deepseek-ai/dsh-client-ui-conversation'))
   assert.ok(pkg.dsh?.client?.inject?.includes('@deepseek-ai/dsh-client-ui-settings'))
 })
@@ -92,8 +95,11 @@ test('exports and DSH bundle entry points exist', () => {
 test('bundle patch and browser module use the published package name', () => {
   const patch = readFileSync(join(ROOT, 'cordis.patch.yml'), 'utf8')
   assert.match(patch, /- id: tinychat\s+name: 'dsh-tinychat'/)
-  assert.match(patch, /name: 'dsh-tinychat\/tool-registry'/)
+  assert.doesNotMatch(patch, /id: preset-tinychat/, 'the Host registers the preset so its card text follows the locale')
   assert.doesNotMatch(patch, /@local\//)
+  const presetSource = readFileSync(join(ROOT, 'lib', 'preset.js'), 'utf8')
+  assert.match(presetSource, /name: 'dsh-tinychat\/tool-registry'/)
+  assert.doesNotMatch(presetSource, /@local\//)
 
   const client = readFileSync(join(ROOT, 'lib/client.js'), 'utf8')
   const version = client.match(/const PLUGIN_VERSION = '([^']+)'/)?.[1]

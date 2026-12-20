@@ -26,7 +26,7 @@ description: 自动发布 dsh-tinychat 新版本（发版 / 发布新版本 / �
    ```powershell
    node scripts/release.mjs publish
    ```
-   默认依次执行：`npm test` → Windows 宿主测试 → 5 套无头 UI 测试 → `git add/commit` → annotated tag → push `main` 与 tag → 触发 `publish.yml` → 等待 GitHub Actions → 等待 npm 自动审核与 `latest` → 下载 tarball 校验 SHA-1/SHA-512 → 创建 `tinychat-release-*` 一次性 profile 安装 npm 包并跑工具栏测试 → 停止服务并删除该 profile。成功以 `RELEASE_OK` 结束。
+   默认依次执行：`npm test` → Windows 宿主测试 → 7 套无头 UI 测试 → `git add/commit` → annotated tag → push `main` 与 tag → 触发 `publish.yml` → 等待 GitHub Actions → 等待 npm 自动审核与 `latest` → 下载 tarball 校验 SHA-1/SHA-512 → 创建 `tinychat-release-*` 一次性 profile 安装 npm 包并跑工具栏测试 → 停止服务并删除该 profile。成功以 `RELEASE_OK` 结束。
 
    运行 `publish` 前若尚未说明，用一句话告知用户：脚本会创建并清理 `~/.dsh/profiles/tinychat-release-*` 一次性 profile 做 npm 实装验证。
 

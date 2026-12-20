@@ -1,5 +1,6 @@
-# Tinychat bundle patch. The Host row owns session state, settings, and
-# per-session prompt/tool policy; the preset row contributes tools only.
+# Tinychat bundle patch. The Host row owns session state, settings, the Agent
+# preset definition, and per-session prompt/tool policy. The preset's child
+# plugins live in lib/preset.js so its card/picker copy can follow the locale.
 
 - insert:
     - id: tinychat
@@ -28,54 +29,3 @@
         customPersonas: []
         personaOverrides: {}
         deletedPersonas: []
-
-    - id: preset-tinychat
-      name: '@deepseek-ai/dsh-agent-preset'
-      config:
-        id: tinychat
-        name: 微聊模式
-        description: >-
-          零额外开销的聊天模式，可灵活开启联网、文件、命令等工具，预设多角色系统提示词。
-        order: 10
-        plugins:
-          # Shadowed per Agent with the selected persona.
-          - id: persona
-            name: '@deepseek-ai/dsh-persona'
-            config:
-              prefix: ''
-              complete: true
-              includeRuntimeContext: true
-
-          # The preset-owned root filters declarations and calls, including
-          # Agent-scoped tools such as cua_run_code. AGENTS.md loading is
-          # mounted by the Host row from the profile-level settings.
-          - id: tinychat-tool-registry
-            name: 'dsh-tinychat/tool-registry'
-
-          - id: tool-web
-            name: '@deepseek-ai/dsh-tool-web'
-            config:
-              fetch: true
-              searchTimeoutMs: 60000
-
-          - id: tool-fs
-            name: '@deepseek-ai/dsh-tool-fs'
-            config:
-              read: true
-              readImage: true
-              write: true
-              edit: true
-              applyPatch: false
-
-          - id: tool-fs-search
-            name: '@deepseek-ai/dsh-tool-fs-search'
-            config:
-              sampleOverCapGlobResults: false
-
-          - id: tool-bash
-            name: '@deepseek-ai/dsh-tool-bash'
-            disabled: !!js process.platform === 'win32'
-
-          - id: tool-pwsh
-            name: '@deepseek-ai/dsh-tool-pwsh'
-            disabled: !!js process.platform !== 'win32'
