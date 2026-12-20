@@ -1,8 +1,8 @@
 # Tinychat
 
-> A lightweight chatbox alternative: flexible system prompts and on-demand tool sets — your companion for getting more from premium models.
+> Zero-overhead chat mode with flexible access to tools such as web search, files, and commands, plus preset multi-persona system prompts.
 
-**Tinychat** turns DSH into a light, nimble chatbox: by default it carries only what you type, with no extra prompts, tool schemas, or environment lines. Turn on only what you need — flip a switch and the next request uses the new setup, while earlier turns stay untouched.
+**Tinychat** turns DSH into a lightweight, flexible chat box:  it sends only what you type, with no extra prompt bloat or additional token usage. When you need tools such as web access, file operations, or command execution, click the button beside it to enable them instantly and mix and match them freely. You can also choose a suitable persona and inject your own custom system prompt.
 
 ## Is it for you?
 
@@ -21,12 +21,12 @@ Switch changes take effect on the **next request** and never rewrite earlier tur
 
 ## What the four tool switches do
 
-| Switch | What the model gains when on |
-|---|---|
-| 🌐 Web | Search and fetch web pages (`web_search` / `web_fetch`) |
-| 📁 Files | Read workspace files; optionally image reading, directory listing, writing, and editing |
-| `>_` Bash | Run terminal commands (PowerShell on Windows) |
-| 🕐 Environment | Inject the current date and, if you opt in, weekday, location, and device |
+| Switch         | What the model gains when on                                                            |
+| -------------- | --------------------------------------------------------------------------------------- |
+| 🌐 Web         | Search and fetch web pages (`web_search` / `web_fetch`)                                 |
+| 📁 Files       | Read workspace files; optionally image reading, directory listing, writing, and editing |
+| `>_` Bash      | Run terminal commands (PowerShell on Windows)                                           |
+| 🕐 Environment | Inject the current date and, if you opt in, weekday, location, and device               |
 
 - With **Files** or **Bash** on, the model is told where the workspace root is, so it can work directly in your current project.
 - **Web** only declares that searching is available; it never forces the model to search.
@@ -49,9 +49,9 @@ Don't need a built-in persona? Click **Delete** next to it: it leaves the dropdo
 
 `AGENTS.md` is the long-form note you leave for the agent (project conventions, code style, and so on). Tinychat splits it into **two switches, both off by default**:
 
-| Switch | What is read once it is on |
-|---|---|
-| User-level AGENTS.md | `$DSH_HOME/AGENTS.md` and `$DSH_AGENTS_HOME/AGENTS.md` |
+| Switch                  | What is read once it is on                                               |
+| ----------------------- | ------------------------------------------------------------------------ |
+| User-level AGENTS.md    | `$DSH_HOME/AGENTS.md` and `$DSH_AGENTS_HOME/AGENTS.md`                   |
 | Project-level AGENTS.md | Every `AGENTS.md` from the project root down to the directory you opened |
 
 While a switch is off the file is neither read nor injected, so the model never sees it. Once on, DSH's native mechanism still does the reading and injecting, exactly as it does for any other session.
