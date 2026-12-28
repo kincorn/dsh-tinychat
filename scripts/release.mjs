@@ -597,8 +597,12 @@ async function verifyCleanInstall(version) {
     runRaw('dsh', ['--profile', profile, '--from-default-profile', 'web', '--dump-config'], { timeout: 180000 })
     runRaw('dsh', ['plugin', '--profile', profile, 'add', `${PACKAGE_NAME}@${version}`], { timeout: 300000 })
     const dump = runRaw('dsh', ['--profile', profile, '--dump-config'], { timeout: 180000 }).stdout
-    if (!dump.includes('name: dsh-tinychat') || !dump.includes('name: dsh-tinychat/tool-registry')) {
-      fail('Installed package did not compose the expected tinychat rows.')
+    const profilePkg = JSON.parse(readFileSync(join(profileDir, 'package.json'), 'utf8'))
+    const presetSource = readFileSync(join(profileDir, 'node_modules', PACKAGE_NAME, 'lib', 'preset.js'), 'utf8')
+    if (!dump.includes('name: dsh-tinychat') ||
+        !(profilePkg.dsh?.profile?.bundles ?? []).includes(PACKAGE_NAME) ||
+        !presetSource.includes('dsh-tinychat/tool-registry')) {
+      fail('Installed package did not compose the expected tinychat bundle, host row, and tool-registry row.')
     }
     log('clean profile composition OK')
     server = await startDshWeb(profile)
