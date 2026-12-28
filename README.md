@@ -1,6 +1,6 @@
 # Tinychat
 
-English | [中文](README.zh.md)
+English | [中文](docs/README.zh.md)
 
 [![npm version](https://img.shields.io/npm/v/dsh-tinychat)](https://www.npmjs.com/package/dsh-tinychat)
 [![License: MIT](https://img.shields.io/github/license/kincorn/dsh-tinychat)](LICENSE)

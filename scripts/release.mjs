@@ -379,6 +379,16 @@ async function verifyGithubRelease(version) {
   return release.html_url
 }
 
+async function verifyRegistryReadme() {
+  const packument = await getJson(`https://registry.npmjs.org/${PACKAGE_NAME}`)
+  const expected = readText('README.md').trim()
+  const actual = String(packument?.readme ?? '').trim()
+  if (actual !== expected) {
+    fail(`npm registry README does not match README.md (registry ${actual.length} chars, expected ${expected.length}).`)
+  }
+  log('registry README matches README.md')
+}
+
 function ghRuns() {
   const result = runRaw('gh', ['run', 'list', '-R', REPO, '--workflow', WORKFLOW, '--limit', '20', '--json', RUN_JSON], { timeout: 30000 })
   const parsed = JSON.parse(result.stdout)
@@ -451,6 +461,7 @@ async function publishViaWorkflow(version, waitMinutes) {
   if (existing && tags?.latest === version) {
     log(`npm ${version} already live; skipping workflow`)
     await verifyTarball(existing, version)
+    await verifyRegistryReadme()
     return { workflowUrl: null, releaseUrl: await verifyGithubRelease(version) }
   }
 
@@ -459,6 +470,7 @@ async function publishViaWorkflow(version, waitMinutes) {
   const completed = await waitForWorkflow(run)
   const meta = await waitForRegistry(version, waitMinutes)
   await verifyTarball(meta, version)
+  await verifyRegistryReadme()
   return { workflowUrl: completed.url, releaseUrl: await verifyGithubRelease(version) }
 }
 

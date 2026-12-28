@@ -17,7 +17,6 @@ const REQUIRED_PACKAGE_FILES = [
   'package.json',
   'LICENSE',
   'README.md',
-  'README.zh.md',
   'cordis.patch.yml',
   'icon.svg',
   'locale/en.json',
@@ -149,14 +148,14 @@ test('localized display resources and detail documents are valid', () => {
 })
 
 test('README links resolve and installation instructions are present', () => {
-  for (const file of ['README.md', 'README.zh.md']) {
+  for (const file of ['README.md', 'docs/README.zh.md']) {
     const source = readFileSync(join(ROOT, file), 'utf8')
     assert.match(source, /dsh-tinychat/, `${file} must name the npm package`)
     assert.match(source, /## Install(?:ation)?\b|## 安装/, `${file} must document installation`)
     for (const match of source.matchAll(/\]\(([^)]+)\)/g)) {
       const href = match[1].split('#')[0]
       if (href === '' || /^[a-z]+:/i.test(href)) continue
-      assert.ok(existsSync(resolve(ROOT, href)), `${file}: broken relative link ${href}`)
+      assert.ok(existsSync(resolve(dirname(join(ROOT, file)), href)), `${file}: broken relative link ${href}`)
     }
   }
 })
@@ -166,6 +165,8 @@ test('npm pack contains the published runtime, docs, and no development files', 
   for (const required of REQUIRED_PACKAGE_FILES) {
     assert.ok(files.includes(required), `npm package is missing ${required}`)
   }
+  const readmes = files.filter(file => /^README(?:\..+)?$/i.test(file))
+  assert.deepEqual(readmes, ['README.md'], 'npm tarball must ship only canonical README.md for registry readme extraction')
   for (const file of files) {
     assert.ok(!file.startsWith('test/'), `test file leaked into package: ${file}`)
     assert.ok(!file.startsWith('doc/'), `development history leaked into package: ${file}`)

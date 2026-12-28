@@ -1,6 +1,6 @@
 {
   "name": "dsh-tinychat",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "description": "Zero-overhead chat mode with flexible access to tools such as web search, files, and commands, plus preset multi-persona system prompts.",
   "type": "module",
   "license": "MIT",
@@ -37,7 +37,6 @@
     "locale/*.json",
     "icon.svg",
     "README.md",
-    "README.zh.md",
     "docs/DETAIL.md",
     "docs/DETAIL.en.md",
     "docs/screenshots/*.png",
