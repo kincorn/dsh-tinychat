@@ -379,14 +379,22 @@ async function verifyGithubRelease(version) {
   return release.html_url
 }
 
-async function verifyRegistryReadme() {
-  const packument = await getJson(`https://registry.npmjs.org/${PACKAGE_NAME}`)
-  const expected = readText('README.md').trim()
-  const actual = String(packument?.readme ?? '').trim()
-  if (actual !== expected) {
-    fail(`npm registry README does not match README.md (registry ${actual.length} chars, expected ${expected.length}).`)
+async function verifyRegistryReadme(waitMinutes = 5) {
+  const normalize = text => String(text ?? '').replace(/\r\n/g, '\n').trim()
+  const expected = normalize(readText('README.md'))
+  const deadline = Date.now() + waitMinutes * 60_000
+  while (Date.now() < deadline) {
+    const packument = await getJson(`https://registry.npmjs.org/${PACKAGE_NAME}`)
+    const actual = normalize(packument?.readme)
+    if (actual === expected) {
+      log('registry README matches README.md')
+      return
+    }
+    await sleep(5000)
   }
-  log('registry README matches README.md')
+  const packument = await getJson(`https://registry.npmjs.org/${PACKAGE_NAME}`)
+  const actual = normalize(packument?.readme)
+  fail(`npm registry README does not match README.md (registry ${actual.length} chars, expected ${expected.length}).`)
 }
 
 function ghRuns() {
