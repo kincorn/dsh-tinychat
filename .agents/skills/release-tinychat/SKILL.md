@@ -1,6 +1,6 @@
 ---
 name: release-tinychat
-description: 自动发布 dsh-tinychat 新版本（发版 / 发布新版本 / 发布 npm / release / publish）。同步版本号与发布文档，运行包、宿主与无头 UI 测试，提交并打 tag，推送 GitHub，触发 npm Trusted Publishing 工作流，并校验 registry 与一次性 DSH profile 实装。
+description: 自动发布 dsh-tinychat 新版本（发版 / 发布新版本 / 发布 npm / release / publish）。同步版本号与发布文档，运行包、宿主与无头 UI 测试，提交并打 tag，推送 GitHub，触发 npm Trusted Publishing 工作流并生成带 tgz 附件的 GitHub Release，校验 registry、Release 与一次性 DSH profile 实装。
 ---
 
 # 发布 dsh-tinychat
@@ -26,11 +26,11 @@ description: 自动发布 dsh-tinychat 新版本（发版 / 发布新版本 / �
    ```powershell
    node scripts/release.mjs publish
    ```
-   默认依次执行：`npm test` → Windows 宿主测试 → 7 套无头 UI 测试 → `git add/commit` → annotated tag → push `main` 与 tag → 触发 `publish.yml` → 等待 GitHub Actions → 等待 npm 自动审核与 `latest` → 下载 tarball 校验 SHA-1/SHA-512 → 创建 `tinychat-release-*` 一次性 profile 安装 npm 包并跑工具栏测试 → 停止服务并删除该 profile。成功以 `RELEASE_OK` 结束。
+    默认依次执行：`npm test` → Windows 宿主测试 → 7 套无头 UI 测试 → `git add/commit` → annotated tag → push `main` 与 tag → 触发 `publish.yml`（npm Trusted Publishing + 生成带 `dsh-tinychat-X.Y.Z.tgz` 附件与本版历史说明的 GitHub Release）→ 等待 GitHub Actions → 等待 npm 自动审核与 `latest` → 下载 tarball 校验 SHA-1/SHA-512 并校验 GitHub Release 附件 → 创建 `tinychat-release-*` 一次性 profile 安装 npm 包并跑工具栏测试 → 停止服务并删除该 profile。成功以 `RELEASE_OK` 结束。
 
    运行 `publish` 前若尚未说明，用一句话告知用户：脚本会创建并清理 `~/.dsh/profiles/tinychat-release-*` 一次性 profile 做 npm 实装验证。
 
-4. **回报**：成功后只报告版本与 npm 链接、tag、workflow 链接、实装校验结果；失败时只看并转述 `[release] ERROR` 末尾的错误块与下一步处理。
+4. **回报**：成功后只报告版本与 npm 链接、tag、GitHub Release 链接、workflow 链接、实装校验结果；失败时只看并转述 `[release] ERROR` 末尾的错误块与下一步处理。
 
 ## 参数与恢复
 

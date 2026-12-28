@@ -17,6 +17,11 @@
  *     `@deepseek-ai/dsh-working-directory-context` does this, and the Agent loop
  *     re-resolves required contexts at request admission (`refreshContext`),
  *     which is what the tests must emulate too.
+ *  3. Execution-host policy rows: DSH 0.3 reports host switching through
+ *     `toolExecHosts.allowHostSwitch` and DSH 0.4 through
+ *     `execHostPolicy.canSwitchHosts(session)`. A selected execution host is
+ *     the Agent's only machine when switching is off, so the workspace path
+ *     must follow its directory in both versions.
  *
  * Assertions read what the model would actually receive: the assembled prompt,
  * the runtime-context sections after request-admission refresh, and the tool
@@ -177,6 +182,9 @@ async function boot({
   storageDelayMs = 20,
   editor = undefined,
   dynamicWebTools = false,
+  selectedHost = undefined,
+  canSwitchHosts = true,
+  hostPolicy = 'exec',
   omit = [],
 } = {}) {
   const omitted = new Set(omit)
@@ -266,9 +274,14 @@ async function boot({
   agent.ctx.inject(['tools'], (scoped) => {
     scoped.tools.register(toolDefinition('cua_run_code'))
   })
-  // `workingDirectory.get(session)` is how the plugin resolves the path;
-  // `host(session)` is the DSH 0.3 execution-host selection (none locally).
-  root.provide('workingDirectory', { get: () => cwd, host: () => undefined })
+  // `workingDirectory.get(session)` is the Session's local directory;
+  // `host(session)` is the selected execution host (none locally).
+  root.provide('workingDirectory', { get: () => cwd, host: () => selectedHost })
+  if (hostPolicy === 'exec') {
+    root.provide('execHostPolicy', { canSwitchHosts: () => canSwitchHosts })
+  } else if (hostPolicy === 'legacy') {
+    root.provide('toolExecHosts', { allowHostSwitch: canSwitchHosts })
+  }
   await root.plugin({
     name: 'working-directory',
     inject: ['systemPrompt'],
@@ -453,6 +466,29 @@ async function main() {
     check('platform shell is offered', seen.tools, [process.platform === 'win32' ? 'pwsh' : 'bash'])
     check('workspace root is injected once', (seen.contextText.match(/Workspace root:/g) ?? []).length, 1)
     check('native directory line is suppressed', /Current working directory/.test(seen.contextText), false)
+
+    const remoteCwd = '\\\\fileserver\\share\\project'
+    const remote = await boot({
+      config: { defaults: { bash: true, persona: 'none' } },
+      selectedHost: { id: 'ssh-files', cwd: remoteCwd },
+      canSwitchHosts: false,
+    })
+    remote.root.emit('agent/created', { agent: remote.agent })
+    const remoteSeen = await view(remote.root, remote.agent)
+    check('a sole allowed execution host supplies the workspace root',
+      remoteSeen.contextText.includes(`Workspace root: ${JSON.stringify(remoteCwd)}.`), true)
+    check('the local workspace root is not injected as well', remoteSeen.contextText.includes('D:\\\\work\\\\demo'), false)
+
+    const legacyRemote = await boot({
+      config: { defaults: { bash: true, persona: 'none' } },
+      selectedHost: { id: 'ssh-legacy', cwd: remoteCwd },
+      canSwitchHosts: false,
+      hostPolicy: 'legacy',
+    })
+    legacyRemote.root.emit('agent/created', { agent: legacyRemote.agent })
+    const legacySeen = await view(legacyRemote.root, legacyRemote.agent)
+    check('the DSH 0.3 toolExecHosts policy also selects the sole host cwd',
+      legacySeen.contextText.includes(`Workspace root: ${JSON.stringify(remoteCwd)}.`), true)
   }
 
   console.log('\n[5] 环境开关')

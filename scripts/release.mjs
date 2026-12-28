@@ -21,8 +21,10 @@ export const ROOT = resolve(HERE, '..')
 const PACKAGE_NAME = 'dsh-tinychat'
 const REPO = 'kincorn/dsh-tinychat'
 const REGISTRY = 'https://registry.npmjs.org'
+const GITHUB_API = 'https://api.github.com'
 const WORKFLOW = 'publish.yml'
 const NPM_PAGE = `https://www.npmjs.com/package/${PACKAGE_NAME}`
+const RELEASES_PAGE = `https://github.com/${REPO}/releases`
 const RUN_JSON = 'databaseId,headSha,headBranch,status,conclusion,url,createdAt,displayTitle'
 
 const isWindows = process.platform === 'win32'
@@ -266,7 +268,7 @@ function cmdPrepare(args) {
     '## 发布方式',
     '',
     '- 自动化入口：`node scripts/release.mjs publish`',
-    '- 发布流程：包与宿主/无头测试 → 提交并打 tag → npm Trusted Publishing 工作流 → registry 与一次性 profile 实装验证。',
+    '- 发布流程：包与宿主/无头测试 → 提交并打 tag → npm Trusted Publishing 工作流（含带 tgz 附件的 GitHub Release）→ registry 与一次性 profile 实装验证。',
     '',
   ].join('\n')
   const logEntry = [
@@ -366,6 +368,17 @@ async function waitForRegistry(version, waitMinutes) {
   fail(`npm ${version} was not live as latest within ${waitMinutes} minutes. Use --resume to wait/check again.`)
 }
 
+async function verifyGithubRelease(version) {
+  const tag = `v${version}`
+  const release = await getJson(`${GITHUB_API}/repos/${REPO}/releases/tags/${tag}`)
+  if (!release) fail(`GitHub Release ${tag} is missing. Check ${RELEASES_PAGE}`)
+  const assetName = `${PACKAGE_NAME}-${version}.tgz`
+  const asset = (release.assets ?? []).find(item => item.name === assetName)
+  if (!asset || !asset.size) fail(`GitHub Release ${tag} is missing package asset ${assetName}. Check ${release.html_url}`)
+  log(`GitHub Release verified: ${release.html_url} (${assetName}, ${asset.size} bytes)`)
+  return release.html_url
+}
+
 function ghRuns() {
   const result = runRaw('gh', ['run', 'list', '-R', REPO, '--workflow', WORKFLOW, '--limit', '20', '--json', RUN_JSON], { timeout: 30000 })
   const parsed = JSON.parse(result.stdout)
@@ -438,7 +451,7 @@ async function publishViaWorkflow(version, waitMinutes) {
   if (existing && tags?.latest === version) {
     log(`npm ${version} already live; skipping workflow`)
     await verifyTarball(existing, version)
-    return { workflowUrl: null }
+    return { workflowUrl: null, releaseUrl: await verifyGithubRelease(version) }
   }
 
   const sha = commitOf(tag)
@@ -446,7 +459,7 @@ async function publishViaWorkflow(version, waitMinutes) {
   const completed = await waitForWorkflow(run)
   const meta = await waitForRegistry(version, waitMinutes)
   await verifyTarball(meta, version)
-  return { workflowUrl: completed.url }
+  return { workflowUrl: completed.url, releaseUrl: await verifyGithubRelease(version) }
 }
 
 function dshHome() {
@@ -622,6 +635,7 @@ async function cmdPublish(args) {
     log(`working tree: ${gitStatus() === '' ? 'clean' : 'has changes (would be committed)'}`)
     log(`would run: package tests${quick ? '' : ' + host tests + UI tests'}`)
     log(`would ${tagExists(tag) ? 'reuse' : 'create and push'} tag, run ${WORKFLOW}, wait for npm, ${skipInstall ? 'skip' : 'run'} clean-install check`)
+    log(`would verify GitHub Release ${tag} with asset ${PACKAGE_NAME}-${version}.tgz`)
     return
   }
 
@@ -661,6 +675,7 @@ async function cmdPublish(args) {
   log(`RELEASE_OK ${PACKAGE_NAME}@${version}`)
   log(`npm: ${NPM_PAGE}/v/${version}`)
   log(`tag: ${tag}`)
+  log(`release: ${published.releaseUrl}`)
   if (published.workflowUrl) log(`workflow: ${published.workflowUrl}`)
   if (skipInstall) log('clean-install check skipped')
 }
@@ -689,7 +704,7 @@ function usage() {
     '  node scripts/release.mjs verify-install [x.y.z]',
     '',
     'prepare updates version references, creates the history document, and prepends the dev log entry.',
-    'publish runs tests, commits, tags, pushes, triggers publish.yml, waits for npm, and verifies a clean install.',
+    'publish runs tests, commits, tags, pushes, triggers publish.yml (npm + GitHub Release tarball), waits for npm, and verifies a clean install.',
     'test runs the same package/host/UI test suite without changing git or npm.',
     'verify-install runs only the temporary-profile npm install/browser check for a version.',
   ].join('\n')

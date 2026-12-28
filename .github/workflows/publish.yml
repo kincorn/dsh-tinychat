@@ -1,10 +1,10 @@
-name: Publish to npm
+name: Publish to npm and GitHub Release
 
 on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
   id-token: write
 
 concurrency:
@@ -24,4 +24,38 @@ jobs:
           package-manager-cache: false
 
       - name: Publish package with provenance
-        run: npm publish --provenance --access public
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          if npm view "dsh-tinychat@${version}" version >/dev/null 2>&1; then
+            echo "npm ${version} already published; skipping"
+          else
+            npm publish --provenance --access public
+          fi
+
+      - name: Pack release tarball
+        run: npm pack --pack-destination "$RUNNER_TEMP"
+
+      - name: Create GitHub Release with package asset
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="${TAG#v}"
+          tarball="$RUNNER_TEMP/dsh-tinychat-${version}.tgz"
+          test -f "$tarball"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "GitHub Release $TAG already exists; skipping"
+            exit 0
+          fi
+          notes=""
+          for file in doc/history/"$TAG"*.md; do
+            if [ -f "$file" ]; then
+              notes="$file"
+              break
+            fi
+          done
+          if [ -n "$notes" ]; then
+            gh release create "$TAG" --title "$TAG" --notes-file "$notes" --verify-tag "$tarball"
+          else
+            gh release create "$TAG" --title "$TAG" --generate-notes --verify-tag "$tarball"
+          fi

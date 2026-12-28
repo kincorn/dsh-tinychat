@@ -11,7 +11,7 @@ English | [中文](README.zh.md)
 
 ## Installation
 
-Requires DSH **0.3.0-rc.4 or newer within 0.3.x** (`engines.dsh: ^0.3.0-rc.4`).
+Requires DSH **0.3.0-rc.4 or newer within 0.3.x, or any 0.4.x release** (`engines.dsh: >=0.3.0-rc.4 <0.5.0-0`).
 
 **DSH Desktop / web interface**
 

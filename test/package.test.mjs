@@ -72,7 +72,7 @@ test('manifest is ready for a public npm release', () => {
   assert.equal(pkg.repository?.url, 'git+https://github.com/kincorn/dsh-tinychat.git')
   assert.equal(pkg.bugs?.url, 'https://github.com/kincorn/dsh-tinychat/issues')
   assert.equal(pkg.homepage, 'https://github.com/kincorn/dsh-tinychat#readme')
-  assert.deepEqual(pkg.engines, { dsh: '^0.3.0-rc.4' })
+  assert.deepEqual(pkg.engines, { dsh: '>=0.3.0-rc.4 <0.5.0-0' })
   assert.equal(pkg.dependencies, undefined, 'runtime dependencies are not needed by the plugin')
   assert.equal(pkg.devDependencies?.['playwright-core'], '1.56.0')
   assert.match(pkg.scripts?.prepublishOnly ?? '', /npm test/)
